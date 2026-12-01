@@ -146,6 +146,13 @@ mvn clean install
 
 ## News and Noteworthy
 
+v1.2.1 - work in progress
+* The Docker image contains an AOT cache of JDK 25, created by a training run when the image is built, so that every run starts considerably faster
+* Fixed the Docker image for a non-root user (`--user`): the folder of the JAR was not accessible
+* The Docker image sets `-Djava.security.egd=file:/dev/urandom`, `-XX:MinRAMPercentage=50 -XX:MaxRAMPercentage=80` (the heap follows a memory limit of the container) and the label `org.opencontainers.image.version`
+* **Security: the Docker image now blocks the 16 compromised eMudhra intermediate CA certificates.**
+* The Docker image `phelger/scuba` is only built from the shaded JAR of the GitHub release (build argument `VERSION`); `docker/build-all.sh --snapshot` was removed
+
 v1.2.0 - 2026-11-28
 * **Security: the Docker image `phelger/scuba` disables the HotSpot Base64 intrinsic (`-XX:-UseBASE64Intrinsics`) as mitigation for CVE-2026-114938 ("Java2Shell").**
 * Requires at least ph-diver 4.4.0 and ph-commons 12.7.2
