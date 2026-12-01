@@ -26,8 +26,10 @@ import com.helger.annotation.concurrent.Immutable;
 import com.helger.annotation.style.ReturnsMutableCopy;
 import com.helger.base.exception.InitializationException;
 import com.helger.base.string.StringHelper;
+import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.CommonsHashMap;
 import com.helger.collection.commons.CommonsHashSet;
+import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsSet;
 import com.helger.io.resource.ClassPathResource;
@@ -45,6 +47,7 @@ public final class SPDXHelper
 {
   private static final ICommonsMap <String, String> ID_TO_NAME = new CommonsHashMap <> ();
   private static final ICommonsMap <String, ICommonsSet <String>> NAME_TO_IDS = new CommonsHashMap <> ();
+  private static final ICommonsList <SpdxEntry> ALL_ENTRIES = new CommonsArrayList <> ();
   private static final String LIST_VERSION;
 
   @NonNull
@@ -74,7 +77,10 @@ public final class SPDXHelper
         throw new IllegalStateException ("ID '" + sID + "' is already contained");
       if (!NAME_TO_IDS.computeIfAbsent (_unify (sName), k -> new CommonsHashSet <> ()).add (sID))
         throw new IllegalStateException ("ID '" + sID + "' is already contained in name '" + sName + "'");
+      ALL_ENTRIES.add (new SpdxEntry (sID, sName));
     }
+    // The IDs are unique case-insensitively, so this is a total order
+    ALL_ENTRIES.sort ( (a, b) -> a.getID ().compareToIgnoreCase (b.getID ()));
   }
 
   private SPDXHelper ()
@@ -150,5 +156,20 @@ public final class SPDXHelper
       return null;
     final ICommonsSet <String> ret = NAME_TO_IDS.get (_unify (sName));
     return ret == null ? null : ret.getClone ();
+  }
+
+  /**
+   * Get all licenses of the SPDX list, e.g. to offer them for selection.
+   *
+   * @return A copy of all licenses, sorted case-insensitively by ID. Never <code>null</code> nor
+   *         empty.
+   * @since 1.2.1
+   */
+  @NonNull
+  @Nonempty
+  @ReturnsMutableCopy
+  public static ICommonsList <SpdxEntry> getAllSpdxEntries ()
+  {
+    return ALL_ENTRIES.getClone ();
   }
 }

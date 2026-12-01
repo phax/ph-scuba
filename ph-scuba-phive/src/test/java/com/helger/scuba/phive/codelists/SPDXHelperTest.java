@@ -17,6 +17,7 @@
 package com.helger.scuba.phive.codelists;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -24,6 +25,8 @@ import java.util.Set;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.Test;
+
+import com.helger.collection.commons.ICommonsList;
 
 /**
  * Test class for {@link SPDXHelper}.
@@ -59,5 +62,27 @@ public final class SPDXHelperTest
     // A copy is returned
     SPDXHelper.getAllSpdxIDsOfName ("Apache License 2.0").add ("MIT");
     _testOnlyOneInSet ("Apache-2.0", SPDXHelper.getAllSpdxIDsOfName ("Apache License 2.0"));
+  }
+
+  @Test
+  public void testGetAllSpdxEntries ()
+  {
+    final ICommonsList <SpdxEntry> aAll = SPDXHelper.getAllSpdxEntries ();
+    assertFalse (aAll.isEmpty ());
+    assertTrue (aAll.contains (new SpdxEntry ("Apache-2.0", "Apache License 2.0")));
+    for (final SpdxEntry aEntry : aAll)
+    {
+      assertTrue (SPDXHelper.isSpdxIDValid (aEntry.getID ()));
+      assertEquals (aEntry.getName (), SPDXHelper.getSpdxNameOfID (aEntry.getID ()));
+    }
+
+    // Sorted by ID
+    for (int i = 1; i < aAll.size (); ++i)
+      assertTrue (aAll.get (i - 1).getID ().compareToIgnoreCase (aAll.get (i).getID ()) < 0);
+
+    // A copy is returned
+    final int nSize = aAll.size ();
+    aAll.clear ();
+    assertEquals (nSize, SPDXHelper.getAllSpdxEntries ().size ());
   }
 }

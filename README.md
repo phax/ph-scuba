@@ -152,6 +152,13 @@ v1.2.1 - work in progress
 * The Docker image sets `-Djava.security.egd=file:/dev/urandom`, `-XX:MinRAMPercentage=50 -XX:MaxRAMPercentage=80` (the heap follows a memory limit of the container) and the label `org.opencontainers.image.version`
 * **Security: the Docker image now blocks the 16 compromised eMudhra intermediate CA certificates.**
 * The Docker image `phelger/scuba` is only built from the shaded JAR of the GitHub release (build argument `VERSION`); `docker/build-all.sh --snapshot` was removed
+* Added `SPDXHelper.getAllSpdxEntries ()` with the new class `SpdxEntry`, to list all SPDX licenses (ID and name) - see issue #6
+* `ZipContentValidator` skips the folder `__MACOSX/` in the root of ZIP archives (macOS metadata files), configurable with `ScubaUploaderSettings.setSkipZipMacOsFolder` - see issue #5
+* The ZIP limits can be set per uploader with `ScubaUploaderSettings.setZipWalkerSettings`; the static `ZipContentValidator.setSettings` stays the default - see issue #4
+* Added the opt-in `ScubaUploaderSettings.setCompileXsd` to compile uploaded XSDs; includes and imports are resolved against the other files of the same ZIP archive only - see issue #1
+* Added `IUploadContainerContext` in `ph-scuba-api` and new default methods in `IUploadContentValidatorSPI` and `IUploadContentValidatorRegistry`, so that validators can access the other entries of a ZIP archive
+* Added the constructor `UploadContentValidator (IRepoStorageWithToc, ScubaUploaderSettings)`
+* The command line client got the options `--zip-max-entries`, `--zip-max-size`, `--zip-max-depth` and `--compile-xsd` for `upload` and `validate`
 
 v1.2.0 - 2026-11-28
 * **Security: the Docker image `phelger/scuba` disables the HotSpot Base64 intrinsic (`-XX:-UseBASE64Intrinsics`) as mitigation for CVE-2026-114938 ("Java2Shell").**

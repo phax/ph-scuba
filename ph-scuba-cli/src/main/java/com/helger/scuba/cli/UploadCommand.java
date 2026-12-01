@@ -58,6 +58,10 @@ public final class UploadCommand implements Callable <Integer>
   @Mixin
   CliRepoOptions m_aRepoOptions;
 
+  /** The options of the content checks. */
+  @Mixin
+  CliCheckOptions m_aCheckOptions;
+
   /** The coordinate to upload to. */
   @Parameters (index = "0",
                paramLabel = "COORDINATE",
@@ -114,15 +118,17 @@ public final class UploadCommand implements Callable <Integer>
                                                           m_aFile.getPath () +
                                                           "' has no file extension - it is needed to select the check and is part of the repository key");
 
+    final ScubaUploaderSettings aSettings = m_aCheckOptions.applyTo (m_aSpec,
+                                                                     new ScubaUploaderSettings ().setAllowOverwriteExisting (m_bOverwrite)
+                                                                                                 .setAllowUploadWithUnknownExtension (m_bAllowUnknownExtension));
+
     if (!CliHelper.checkSha256 (aLog, m_aFile, m_sExpectedSha256))
       return Integer.valueOf (ScubaCli.EXIT_FAILURE);
 
     try (final ConfiguredRepoStorage aConfiguredRepo = m_aRepoOptions.createRepoStorage (m_aSpec, aLog, true))
     {
       final IRepoStorageWithToc aRepo = aConfiguredRepo.getRepoStorage ();
-      final ScubaUploader aUploader = new ScubaUploader (aRepo,
-                                                         new ScubaUploaderSettings ().setAllowOverwriteExisting (m_bOverwrite)
-                                                                                     .setAllowUploadWithUnknownExtension (m_bAllowUnknownExtension));
+      final ScubaUploader aUploader = new ScubaUploader (aRepo, aSettings);
 
       // The following checks are done upfront, so that a dry run performs them as well and each
       // failure gets a clear message and its own exit code, instead of an exception of the uploader

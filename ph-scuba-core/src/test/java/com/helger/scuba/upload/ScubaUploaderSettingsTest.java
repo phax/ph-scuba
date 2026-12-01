@@ -18,9 +18,13 @@ package com.helger.scuba.upload;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotEquals;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
+
+import com.helger.io.zip.ZipWalkerSettings;
 
 /**
  * Test class for {@link ScubaUploaderSettings}.
@@ -35,6 +39,9 @@ public final class ScubaUploaderSettingsTest
     final ScubaUploaderSettings aSettings = new ScubaUploaderSettings ();
     assertFalse (aSettings.isAllowUploadWithUnknownExtension ());
     assertFalse (aSettings.isAllowOverwriteExisting ());
+    assertNull (aSettings.getZipWalkerSettings ());
+    assertTrue (aSettings.isSkipZipMacOsFolder ());
+    assertFalse (aSettings.isCompileXsd ());
   }
 
   @Test
@@ -50,7 +57,10 @@ public final class ScubaUploaderSettingsTest
   public void testAssignFrom ()
   {
     final ScubaUploaderSettings aSource = new ScubaUploaderSettings ().setAllowUploadWithUnknownExtension (true)
-                                                                      .setAllowOverwriteExisting (true);
+                                                                      .setAllowOverwriteExisting (true)
+                                                                      .setZipWalkerSettings (new ZipWalkerSettings ().setMaxEntryCount (5))
+                                                                      .setSkipZipMacOsFolder (false)
+                                                                      .setCompileXsd (true);
     final ScubaUploaderSettings aTarget = new ScubaUploaderSettings ();
     aTarget.assignFrom (aSource);
     assertEquals (aSource, aTarget);
@@ -63,5 +73,21 @@ public final class ScubaUploaderSettingsTest
     final ScubaUploaderSettings b = new ScubaUploaderSettings ().setAllowUploadWithUnknownExtension (true);
     assertEquals (a, b);
     assertEquals (a.hashCode (), b.hashCode ());
+  }
+
+  @Test
+  public void testZipWalkerSettingsCopied ()
+  {
+    final ZipWalkerSettings aZWS = new ZipWalkerSettings ().setMaxEntryCount (5);
+    final ScubaUploaderSettings aSettings = new ScubaUploaderSettings ().setZipWalkerSettings (aZWS);
+    aZWS.setMaxEntryCount (6);
+    assertEquals (5, aSettings.getZipWalkerSettings ().getMaxEntryCount ());
+    aSettings.getZipWalkerSettings ().setMaxEntryCount (7);
+    assertEquals (5, aSettings.getZipWalkerSettings ().getMaxEntryCount ());
+
+    assertEquals (aSettings, aSettings.getClone ());
+    assertNotEquals (aSettings, new ScubaUploaderSettings ());
+    assertNotEquals (new ScubaUploaderSettings ().setCompileXsd (true), new ScubaUploaderSettings ());
+    assertNotEquals (new ScubaUploaderSettings ().setSkipZipMacOsFolder (false), new ScubaUploaderSettings ());
   }
 }

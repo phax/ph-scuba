@@ -22,6 +22,8 @@ import static org.junit.Assert.assertTrue;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import org.junit.Rule;
 import org.junit.Test;
@@ -73,5 +75,50 @@ public final class ValidateCommandTest
     final CliResult aResult = CliRunner.run ("validate", aFile.getAbsolutePath ());
     assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
     assertTrue (aResult.err (), aResult.err ().contains ("has no file extension"));
+  }
+
+  @Test
+  public void testValidateZipOptions () throws Exception
+  {
+    final File aZip = m_aTempFolder.newFile ("test.zip");
+    try (final ZipOutputStream aZOS = new ZipOutputStream (Files.newOutputStream (aZip.toPath ())))
+    {
+      aZOS.putNextEntry (new ZipEntry ("main.xsd"));
+      aZOS.write (("<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>" +
+                   "<xs:include schemaLocation='types.xsd'/>" +
+                   "<xs:element name='test' type='AType'/>" +
+                   "</xs:schema>").getBytes (StandardCharsets.UTF_8));
+      aZOS.closeEntry ();
+      aZOS.putNextEntry (new ZipEntry ("types.xsd"));
+      aZOS.write (("<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>" +
+                   "<xs:simpleType name='AType'><xs:restriction base='xs:string'/></xs:simpleType>" +
+                   "</xs:schema>").getBytes (StandardCharsets.UTF_8));
+      aZOS.closeEntry ();
+      aZOS.putNextEntry (new ZipEntry ("__MACOSX/._main.xsd"));
+      aZOS.write (new byte [] { 0, 5, 22, 7 });
+      aZOS.closeEntry ();
+    }
+
+    CliResult aResult = CliRunner.run ("validate", "--compile-xsd", aZip.getAbsolutePath ());
+    assertEquals (aResult.err (), ScubaCli.EXIT_OK, aResult.exitCode ());
+
+    aResult = CliRunner.run ("validate", "--zip-max-entries", "2", aZip.getAbsolutePath ());
+    assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
+    assertTrue (aResult.err (), aResult.err ().contains ("more than 2 entries"));
+
+    aResult = CliRunner.run ("validate", "--zip-max-size", "10", aZip.getAbsolutePath ());
+    assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
+    assertTrue (aResult.err (), aResult.err ().contains ("exceeds 10 bytes"));
+
+    assertEquals (ScubaCli.EXIT_USAGE, CliRunner.run ("validate", "--zip-max-entries", "0", aZip.getAbsolutePath ()).exitCode ());
+    assertEquals (ScubaCli.EXIT_USAGE, CliRunner.run ("validate", "--zip-max-depth", "-1", aZip.getAbsolutePath ()).exitCode ());
+  }
+
+  @Test
+  public void testValidateCompileXsd ()
+  {
+    // A single XSD without references compiles
+    final CliResult aResult = CliRunner.run ("validate", "--compile-xsd", "src/test/resources/external/valid.xsd");
+    assertEquals (aResult.err (), ScubaCli.EXIT_OK, aResult.exitCode ());
   }
 }

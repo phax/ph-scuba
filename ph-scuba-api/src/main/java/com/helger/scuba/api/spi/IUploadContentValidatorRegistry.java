@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import com.helger.diagnostics.error.list.ErrorList;
 
@@ -67,4 +68,36 @@ public interface IUploadContentValidatorRegistry
                            @NonNull String sFileExt,
                            @NonNull InputStream aIS,
                            @NonNull ErrorList aErrorList) throws IOException;
+
+  /**
+   * Validate the content of a file with the given extension that is located in a container (e.g. a
+   * ZIP archive), using the provided context path for error message prefixing. The container is
+   * passed to the validator, so that it can access the other entries of the container. The default
+   * implementation ignores the container and calls
+   * {@link #validateContent(String, String, InputStream, ErrorList)}.
+   *
+   * @param sContextPath
+   *        The context path for error messages. Never <code>null</code>.
+   * @param sFileExt
+   *        The file extension including the leading dot (e.g., ".xsd"). Never <code>null</code>.
+   * @param aIS
+   *        The input stream to read the content from. Never <code>null</code>.
+   * @param aContainer
+   *        The container of the content. May be <code>null</code> if the content is not located in
+   *        a container.
+   * @param aErrorList
+   *        The error list to collect all validation errors into. Never <code>null</code>.
+   * @return {@code true} if the content is valid, {@code false} otherwise.
+   * @throws IOException
+   *         On IO error
+   * @since 1.2.1
+   */
+  default boolean validateContent (@NonNull final String sContextPath,
+                                   @NonNull final String sFileExt,
+                                   @NonNull final InputStream aIS,
+                                   @Nullable final IUploadContainerContext aContainer,
+                                   @NonNull final ErrorList aErrorList) throws IOException
+  {
+    return validateContent (sContextPath, sFileExt, aIS, aErrorList);
+  }
 }

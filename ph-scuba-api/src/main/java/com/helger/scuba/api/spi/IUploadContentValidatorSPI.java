@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.io.InputStream;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import com.helger.annotation.Nonempty;
 import com.helger.annotation.style.IsSPIInterface;
@@ -88,4 +89,34 @@ public interface IUploadContentValidatorSPI
   boolean isValidContent (@NonNull String sFileExt,
                           @NonNull InputStream aIS,
                           @NonNull ErrorList aErrorList) throws IOException;
+
+  /**
+   * Validate the content of a file with the given extension that may be located in a container,
+   * e.g. a ZIP archive. Validators that need the other entries of the container (e.g. to resolve
+   * the includes of an XSD) override this method. The default implementation ignores the container
+   * and calls {@link #isValidContent(String, InputStream, ErrorList)}.
+   *
+   * @param sFileExt
+   *        The file extension including the leading dot in lower case (e.g., ".xsd"). Never
+   *        <code>null</code>.
+   * @param aIS
+   *        The input stream to read the content from. Will be closed by the caller. Never
+   *        <code>null</code>.
+   * @param aContainer
+   *        The container of the content. <code>null</code> if the content is not located in a
+   *        container (top level).
+   * @param aErrorList
+   *        The error list to collect all validation errors into. Never <code>null</code>.
+   * @return {@code true} if the content is valid for this file type, {@code false} otherwise.
+   * @throws IOException
+   *         On IO error
+   * @since 1.2.1
+   */
+  default boolean isValidContent (@NonNull final String sFileExt,
+                                  @NonNull final InputStream aIS,
+                                  @Nullable final IUploadContainerContext aContainer,
+                                  @NonNull final ErrorList aErrorList) throws IOException
+  {
+    return isValidContent (sFileExt, aIS, aErrorList);
+  }
 }

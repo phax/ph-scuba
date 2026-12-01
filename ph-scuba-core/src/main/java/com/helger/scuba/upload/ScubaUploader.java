@@ -85,7 +85,7 @@ public class ScubaUploader implements IScubaUploader
       throw new IllegalArgumentException ("The provided repository is not in write-mode");
 
     m_aRepo = aRepo;
-    m_aContentValidator = new UploadContentValidator (aRepo);
+    m_aContentValidator = new UploadContentValidator (aRepo, aSettings);
     // Defensive copy
     m_aSettings = aSettings.getClone ();
   }

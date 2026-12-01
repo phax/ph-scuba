@@ -18,6 +18,7 @@ package com.helger.scuba.validator;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -32,8 +33,12 @@ import org.junit.Test;
 import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.io.nonblocking.NonBlockingByteArrayOutputStream;
 import com.helger.diagnostics.error.list.ErrorList;
+import com.helger.diver.repo.ERepoDeletable;
+import com.helger.diver.repo.ERepoWritable;
+import com.helger.diver.repo.impl.RepoStorageInMemory;
 import com.helger.io.zip.ZipWalkerSettings;
 import com.helger.scuba.api.spi.IUploadContentValidatorRegistry;
+import com.helger.scuba.upload.ScubaUploaderSettings;
 
 /**
  * Test class for {@link ZipContentValidator}.
@@ -279,5 +284,169 @@ public final class ZipContentValidatorTest
 
     // Default again
     assertTrue (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), new ErrorList ()));
+  }
+
+  private static final String XSD_MAIN = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                                         "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                                         "  <xs:include schemaLocation='common/common.xsd'/>\n" +
+                                         "  <xs:element name='test' type='CommonType'/>\n" +
+                                         "</xs:schema>";
+  private static final String XSD_COMMON = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                                           "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                                           "  <xs:include schemaLocation='../types.xsd'/>\n" +
+                                           "  <xs:complexType name='CommonType'><xs:sequence><xs:element name='a' type='AType'/></xs:sequence></xs:complexType>\n" +
+                                           "</xs:schema>";
+  private static final String XSD_TYPES = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                                          "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                                          "  <xs:simpleType name='AType'><xs:restriction base='xs:string'/></xs:simpleType>\n" +
+                                          "</xs:schema>";
+
+  @NonNull
+  private static byte [] _createZip (@NonNull final String... aNamesAndContents) throws Exception
+  {
+    final NonBlockingByteArrayOutputStream aBAOS = new NonBlockingByteArrayOutputStream ();
+    try (final ZipOutputStream aZOS = new ZipOutputStream (aBAOS))
+    {
+      for (int i = 0; i < aNamesAndContents.length; i += 2)
+      {
+        aZOS.putNextEntry (new ZipEntry (aNamesAndContents[i]));
+        aZOS.write (aNamesAndContents[i + 1].getBytes (StandardCharsets.ISO_8859_1));
+        aZOS.closeEntry ();
+      }
+    }
+    return aBAOS.toByteArray ();
+  }
+
+  private static boolean _isValid (@NonNull final ScubaUploaderSettings aSettings,
+                                   final byte @NonNull [] aZip,
+                                   @NonNull final ErrorList aErrors) throws Exception
+  {
+    final UploadContentValidator aValidator = new UploadContentValidator (RepoStorageInMemory.createDefault ("test",
+                                                                                                             ERepoWritable.WITHOUT_WRITE,
+                                                                                                             ERepoDeletable.WITHOUT_DELETE),
+                                                                          aSettings);
+    return aValidator.validateContent ("", ".zip", new NonBlockingByteArrayInputStream (aZip), aErrors);
+  }
+
+  @Test
+  public void testCompileXsdWithIncludesInZip () throws Exception
+  {
+    // The main XSD comes first, so the included ones are not yet walked
+    final byte [] aZip = _createZip ("schema/main.xsd",
+                                     XSD_MAIN,
+                                     "schema/common/common.xsd",
+                                     XSD_COMMON,
+                                     "schema/types.xsd",
+                                     XSD_TYPES);
+    ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (new ScubaUploaderSettings ().setCompileXsd (true), aZip, aErrors));
+    assertTrue (aErrors.toString (), aErrors.isEmpty ());
+
+    // Missing include
+    final byte [] aZipMissing = _createZip ("schema/main.xsd", XSD_MAIN, "schema/common/common.xsd", XSD_COMMON);
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings ().setCompileXsd (true), aZipMissing, aErrors));
+    assertTrue (aErrors.toString (),
+                aErrors.getFirstOrNull ()
+                       .getAsStringLocaleIndepdent ()
+                       .contains ("zip:schema/main.xsd: Cannot resolve the schema reference '../types.xsd'"));
+
+    // Without compiling, it is fine
+    aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (new ScubaUploaderSettings (), aZipMissing, aErrors));
+  }
+
+  @Test
+  public void testCompileXsdIncludeOutsideOfZip () throws Exception
+  {
+    final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                        "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                        "  <xs:include schemaLocation='../types.xsd'/>\n" +
+                        "</xs:schema>";
+    final ErrorList aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings ().setCompileXsd (true),
+                           _createZip ("main.xsd", sXsd, "types.xsd", XSD_TYPES),
+                           aErrors));
+    assertTrue (aErrors.toString (), aErrors.containsAtLeastOneError ());
+  }
+
+  @Test
+  public void testCompileXsdInNestedZip () throws Exception
+  {
+    // The includes are resolved inside the nested archive
+    final byte [] aInner = _createZip ("main.xsd", XSD_MAIN, "common/common.xsd", XSD_COMMON, "types.xsd", XSD_TYPES);
+    ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (),
+                _isValid (new ScubaUploaderSettings ().setCompileXsd (true),
+                          _createZip ("inner.zip", new String (aInner, StandardCharsets.ISO_8859_1)),
+                          aErrors));
+
+    // Files of the outer archive are not visible to the nested one
+    final byte [] aInnerMissing = _createZip ("main.xsd", XSD_MAIN, "common/common.xsd", XSD_COMMON);
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings ().setCompileXsd (true),
+                           _createZip ("inner.zip",
+                                       new String (aInnerMissing, StandardCharsets.ISO_8859_1),
+                                       "types.xsd",
+                                       XSD_TYPES),
+                           aErrors));
+    assertTrue (aErrors.toString (), aErrors.containsAtLeastOneError ());
+  }
+
+  @Test
+  public void testMacOsFolder () throws Exception
+  {
+    // AppleDouble metadata files with the extension of the real file
+    final byte [] aZip = _createZip ("schema/main.xsd",
+                                     XSD_TYPES,
+                                     "__MACOSX/schema/._main.xsd",
+                                     "\u0000\u0005\u0016\u0007binary",
+                                     "__MACOSX/._inner.zip",
+                                     "\u0000\u0005\u0016\u0007binary");
+    ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (new ScubaUploaderSettings (), aZip, aErrors));
+    assertTrue (aErrors.toString (), aErrors.isEmpty ());
+
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings ().setSkipZipMacOsFolder (false), aZip, aErrors));
+    assertTrue (aErrors.toString (), aErrors.toString ().contains ("zip:__MACOSX/schema/._main.xsd"));
+
+    // Only in the root of an archive
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings (),
+                           _createZip ("sub/__MACOSX/._main.xsd", "\u0000\u0005\u0016\u0007binary"),
+                           aErrors));
+
+    // Also in the root of nested archives
+    aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (),
+                _isValid (new ScubaUploaderSettings (),
+                          _createZip ("inner.zip", new String (aZip, StandardCharsets.ISO_8859_1)),
+                          aErrors));
+  }
+
+  @Test
+  public void testInstanceSettings () throws Exception
+  {
+    final byte [] aZip = _createZip ("a.txt", "a", "b.txt", "b");
+
+    final ZipContentValidator aValidator = new ZipContentValidator ();
+    assertNull (aValidator.getZipWalkerSettings ());
+    assertTrue (aValidator.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), new ErrorList ()));
+
+    aValidator.setZipWalkerSettings (new ZipWalkerSettings ().setMaxEntryCount (1));
+    final ErrorList aErrors = new ErrorList ();
+    assertFalse (aValidator.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), aErrors));
+    assertTrue (aErrors.toString (), aErrors.toString ().contains ("more than 1 entries"));
+
+    // Other instances and the global settings are not affected
+    assertTrue (VALIDATOR.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), new ErrorList ()));
+    assertEquals (ZipWalkerSettings.DEFAULT_MAX_ENTRY_COUNT, ZipContentValidator.getSettings ().getMaxEntryCount ());
+
+    // Via the settings of the uploader
+    assertFalse (_isValid (new ScubaUploaderSettings ().setZipWalkerSettings (new ZipWalkerSettings ().setMaxEntryCount (1)),
+                           aZip,
+                           new ErrorList ()));
+    assertTrue (_isValid (new ScubaUploaderSettings (), aZip, new ErrorList ()));
   }
 }

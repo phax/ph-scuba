@@ -29,6 +29,7 @@ import com.helger.diver.repo.ERepoWritable;
 import com.helger.diver.repo.config.ConfiguredRepoStorage;
 import com.helger.diver.repo.impl.RepoStorageInMemory;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
+import com.helger.scuba.upload.ScubaUploaderSettings;
 import com.helger.scuba.validator.UploadContentValidator;
 
 import picocli.CommandLine.Command;
@@ -61,6 +62,10 @@ public final class ValidateCommand implements Callable <Integer>
   @Mixin
   CliRepoOptions m_aRepoOptions;
 
+  /** The options of the content checks. */
+  @Mixin
+  CliCheckOptions m_aCheckOptions;
+
   /** The files to check. */
   @Parameters (paramLabel = "FILE", arity = "1..*", description = "The files to check.")
   List <File> m_aFiles;
@@ -82,6 +87,7 @@ public final class ValidateCommand implements Callable <Integer>
     final ILogHandler aLog = m_aLogOptions.createLogHandler (m_aSpec, false);
     for (final File aFile : m_aFiles)
       CliHelper.checkInputFile (m_aSpec, aFile);
+    final ScubaUploaderSettings aSettings = m_aCheckOptions.applyTo (m_aSpec, new ScubaUploaderSettings ());
 
     try (final ConfiguredRepoStorage aConfiguredRepo = m_aRepoOptions.isRepositorySelected () ? m_aRepoOptions.createRepoStorage (m_aSpec,
                                                                                                                                   aLog,
@@ -93,7 +99,7 @@ public final class ValidateCommand implements Callable <Integer>
                                                                 : RepoStorageInMemory.createDefault ("empty",
                                                                                                      ERepoWritable.WITHOUT_WRITE,
                                                                                                      ERepoDeletable.WITHOUT_DELETE);
-      final UploadContentValidator aValidator = new UploadContentValidator (aRepo);
+      final UploadContentValidator aValidator = new UploadContentValidator (aRepo, aSettings);
 
       int nFailed = 0;
       for (final File aFile : m_aFiles)

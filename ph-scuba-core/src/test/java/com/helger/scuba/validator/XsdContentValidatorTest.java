@@ -16,6 +16,7 @@
  */
 package com.helger.scuba.validator;
 
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
@@ -170,5 +171,113 @@ public final class XsdContentValidatorTest
     final ErrorList aErrors = new ErrorList ();
     assertFalse (_isValid (aSB.toString (), aErrors));
     assertFalse (aErrors.isEmpty ());
+  }
+
+  private static boolean _isValidCompiled (@NonNull final String sXsd, @NonNull final ErrorList aErrors)
+  {
+    final XsdContentValidator aValidator = new XsdContentValidator ();
+    aValidator.setCompileSchema (true);
+    return aValidator.isValidContent (".xsd",
+                                      new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)),
+                                      aErrors);
+  }
+
+  @Test
+  public void testCompileDefault ()
+  {
+    assertFalse (new XsdContentValidator ().isCompileSchema ());
+
+    // An unresolvable type is only detected when compiling
+    final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                        "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                        "  <xs:element name='test' type='xs:doesNotExist'/>\n" +
+                        "</xs:schema>";
+    final ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (sXsd, aErrors));
+
+    assertFalse (_isValidCompiled (sXsd, aErrors));
+    assertTrue (aErrors.toString (), aErrors.containsAtLeastOneError ());
+  }
+
+  @Test
+  public void testCompileValid ()
+  {
+    final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                        "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                        "  <xs:element name='test' type='xs:string'/>\n" +
+                        "</xs:schema>";
+    final ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValidCompiled (sXsd, aErrors));
+    assertTrue (aErrors.toString (), aErrors.isEmpty ());
+  }
+
+  @Test
+  public void testCompileInternalDoctype ()
+  {
+    final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                        "<!DOCTYPE schema\n" +
+                        " [\n" +
+                        "   <!ATTLIST schema xmlns:ds CDATA #FIXED 'http://www.w3.org/2000/09/xmldsig#'>\n" +
+                        "   <!ENTITY dsig 'http://www.w3.org/2000/09/xmldsig#'>\n" +
+                        "  ]>\n" +
+                        "<schema xmlns='http://www.w3.org/2001/XMLSchema' targetNamespace='&dsig;'>\n" +
+                        "  <element name='test' type='string'/>\n" +
+                        "</schema>";
+    final ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValidCompiled (sXsd, aErrors));
+  }
+
+  @Test
+  public void testCompileIncludeNotResolvable ()
+  {
+    // A single XSD has no other files to resolve against
+    final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                        "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                        "  <xs:include schemaLocation='common.xsd'/>\n" +
+                        "  <xs:element name='test' type='xs:string'/>\n" +
+                        "</xs:schema>";
+    ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (sXsd, aErrors));
+
+    aErrors = new ErrorList ();
+    assertFalse (_isValidCompiled (sXsd, aErrors));
+    assertEquals (aErrors.toString (), 1, aErrors.getErrorCount ());
+    assertTrue (aErrors.toString (),
+                aErrors.getFirstOrNull ().getAsStringLocaleIndepdent ().contains ("Cannot resolve the schema reference 'common.xsd'"));
+  }
+
+  @Test
+  public void testCompileExternalReferencesNotLoaded ()
+  {
+    for (final String sLocation : new String [] { "http://www.w3.org/2001/xml.xsd",
+                                                  "file:///does/not/exist/common.xsd",
+                                                  "../common.xsd",
+                                                  "/etc/common.xsd" })
+    {
+      final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                          "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                          "  <xs:import namespace='http://www.w3.org/XML/1998/namespace' schemaLocation='" +
+                          sLocation +
+                          "'/>\n" +
+                          "  <xs:element name='test' type='xs:string'/>\n" +
+                          "</xs:schema>";
+      final ErrorList aErrors = new ErrorList ();
+      assertFalse (sLocation, _isValidCompiled (sXsd, aErrors));
+      assertTrue (aErrors.toString (),
+                  aErrors.getFirstOrNull ().getAsStringLocaleIndepdent ().contains ("Cannot resolve the schema reference"));
+    }
+  }
+
+  @Test
+  public void testCompileImportWithoutLocation ()
+  {
+    // Nothing to load, and nothing of the namespace is used
+    final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
+                        "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
+                        "  <xs:import namespace='urn:other'/>\n" +
+                        "  <xs:element name='test' type='xs:string'/>\n" +
+                        "</xs:schema>";
+    final ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValidCompiled (sXsd, aErrors));
   }
 }
