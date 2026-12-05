@@ -187,7 +187,9 @@ public final class ZipContentValidatorTest
     assertFalse (_createValidatorWithRegistry ().isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
     assertEquals (1, aErrors.size ());
     assertTrue (aErrors.get (0).getAsStringLocaleIndepdent (),
-                aErrors.get (0).getAsStringLocaleIndepdent ().contains ("zip:inner.zip: The content is not a ZIP archive"));
+                aErrors.get (0)
+                       .getAsStringLocaleIndepdent ()
+                       .contains ("zip:inner.zip: The content is not a ZIP archive"));
   }
 
   @Test
@@ -275,7 +277,9 @@ public final class ZipContentValidatorTest
       assertFalse (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
       assertEquals (1, aErrors.size ());
       assertTrue (aErrors.get (0).getAsStringLocaleIndepdent (),
-                  aErrors.get (0).getAsStringLocaleIndepdent ().contains ("zip:b.txt: The ZIP archive contains more than 1 entries"));
+                  aErrors.get (0)
+                         .getAsStringLocaleIndepdent ()
+                         .contains ("zip:b.txt: The ZIP archive contains more than 1 entries"));
     }
     finally
     {

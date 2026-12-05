@@ -78,8 +78,8 @@ public final class VesAddStatusCommand extends AbstractVesUploadCommand <VesStat
 
   @Override
   @NonNull
-  protected EChange upload (@NonNull final PhiveUploader aUploader, @NonNull final VesStatusType aObj) throws IOException,
-                                                                                                          ScubaException
+  protected EChange upload (@NonNull final PhiveUploader aUploader,
+                            @NonNull final VesStatusType aObj) throws IOException, ScubaException
   {
     return aUploader.addVESStatus (aObj);
   }

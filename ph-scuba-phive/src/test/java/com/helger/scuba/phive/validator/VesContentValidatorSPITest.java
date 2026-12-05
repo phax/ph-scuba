@@ -95,8 +95,7 @@ public final class VesContentValidatorSPITest
     final byte [] aSch = StreamHelper.getAllBytes (new ClassPathResource ("ves/requirement-resolver/own.sch"));
     assertNotNull (aSch);
     assertTrue (aRepo.write (RepoStorageKeyOfArtefact.of (DVRCoordinate.parseOrNull ("com.helger.scuba.test:own-sch:1.0"),
-                                                          ".sch"),
-                             RepoStorageContentByteArray.of (aSch)).isSuccess ());
+                                                          ".sch"), RepoStorageContentByteArray.of (aSch)).isSuccess ());
 
     final VesContentValidatorSPI aValidator = new VesContentValidatorSPI ();
     aValidator.initRepoStorage (aRepo);
@@ -110,16 +109,16 @@ public final class VesContentValidatorSPITest
     assertFalse (aErrors.isEmpty ());
 
     // A resolver that does not know the requirement
-    aValidator.setRequirementResolver ( (aRequiredVES, aErrorList) -> null);
+    aValidator.setRequirementResolver ((aRequiredVES, aErrorList) -> null);
     aErrors = new ErrorList ();
     assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_VES,
                                             new ClassPathResource ("ves/requirement-resolver/requires-builtin.ves").getInputStream (),
                                             aErrors));
 
     // A resolver that knows the requirement
-    final IVESRequirementResolver aResolver = (aRequiredVES,
-                                               aErrorList) -> aBuiltinVESID.equals (aRequiredVES.getRequiredVESID ()) ? aBuiltinVES
-                                                                                                                       : null;
+    final IVESRequirementResolver aResolver = (aRequiredVES, aErrorList) -> aBuiltinVESID.equals (aRequiredVES
+                                                                                                              .getRequiredVESID ()) ? aBuiltinVES
+                                                                                                                                    : null;
     assertSame (aValidator, aValidator.setRequirementResolver (aResolver));
     assertSame (aResolver, aValidator.getRequirementResolver ());
     aErrors = new ErrorList ();

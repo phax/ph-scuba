@@ -243,7 +243,9 @@ public final class XsdContentValidatorTest
     assertFalse (_isValidCompiled (sXsd, aErrors));
     assertEquals (aErrors.toString (), 1, aErrors.getErrorCount ());
     assertTrue (aErrors.toString (),
-                aErrors.getFirstOrNull ().getAsStringLocaleIndepdent ().contains ("Cannot resolve the schema reference 'common.xsd'"));
+                aErrors.getFirstOrNull ()
+                       .getAsStringLocaleIndepdent ()
+                       .contains ("Cannot resolve the schema reference 'common.xsd'"));
   }
 
   @Test
@@ -264,7 +266,9 @@ public final class XsdContentValidatorTest
       final ErrorList aErrors = new ErrorList ();
       assertFalse (sLocation, _isValidCompiled (sXsd, aErrors));
       assertTrue (aErrors.toString (),
-                  aErrors.getFirstOrNull ().getAsStringLocaleIndepdent ().contains ("Cannot resolve the schema reference"));
+                  aErrors.getFirstOrNull ()
+                         .getAsStringLocaleIndepdent ()
+                         .contains ("Cannot resolve the schema reference"));
     }
   }
 

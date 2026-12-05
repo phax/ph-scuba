@@ -110,8 +110,10 @@ public final class ValidateCommandTest
     assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
     assertTrue (aResult.err (), aResult.err ().contains ("exceeds 10 bytes"));
 
-    assertEquals (ScubaCli.EXIT_USAGE, CliRunner.run ("validate", "--zip-max-entries", "0", aZip.getAbsolutePath ()).exitCode ());
-    assertEquals (ScubaCli.EXIT_USAGE, CliRunner.run ("validate", "--zip-max-depth", "-1", aZip.getAbsolutePath ()).exitCode ());
+    assertEquals (ScubaCli.EXIT_USAGE,
+                  CliRunner.run ("validate", "--zip-max-entries", "0", aZip.getAbsolutePath ()).exitCode ());
+    assertEquals (ScubaCli.EXIT_USAGE,
+                  CliRunner.run ("validate", "--zip-max-depth", "-1", aZip.getAbsolutePath ()).exitCode ());
   }
 
   @Test

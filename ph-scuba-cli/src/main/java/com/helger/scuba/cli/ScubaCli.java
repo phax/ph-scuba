@@ -68,7 +68,6 @@ public final class ScubaCli implements Callable <Integer>
   /** Exit code: the artefact already exists in the repository and overwriting is not enabled */
   public static final int EXIT_CONFLICT = 4;
 
-
   /** The slf4j-simple system property with the default log level */
   private static final String SLF4J_SIMPLE_DEFAULT_LOG_LEVEL = "org.slf4j.simpleLogger.defaultLogLevel";
 
@@ -142,10 +141,10 @@ public final class ScubaCli implements Callable <Integer>
   }
 
   /**
-   * Set the headline as header heading of the usage message of the provided command and all its
-   * sub commands. This cannot be done in the annotation, because the version is not a compile time
-   * constant. The header itself is not used, because picocli shows it instead of the description
-   * in the command list of the parent command.
+   * Set the headline as header heading of the usage message of the provided command and all its sub
+   * commands. This cannot be done in the annotation, because the version is not a compile time
+   * constant. The header itself is not used, because picocli shows it instead of the description in
+   * the command list of the parent command.
    *
    * @param aCmd
    *        The command line to modify. May not be <code>null</code>.
@@ -172,7 +171,7 @@ public final class ScubaCli implements Callable <Integer>
     final CommandLine ret = new CommandLine (new ScubaCli (aConfig));
     _setHeaderRecursive (ret);
     // Usage errors are handled by picocli itself; this only gets exceptions thrown by a command
-    ret.setExecutionExceptionHandler ( (ex, aCmd, aParseResult) -> {
+    ret.setExecutionExceptionHandler ((ex, aCmd, aParseResult) -> {
       aCmd.getErr ().println ("[error] " + ex.getClass ().getSimpleName () + ": " + ex.getMessage ());
       // The parse result of the (sub) command that failed contains its -v option
       if (aCmd.getParseResult ().hasMatchedOption ("--verbose"))
@@ -202,7 +201,8 @@ public final class ScubaCli implements Callable <Integer>
         break;
       if ("--verbose".equals (sArg))
         return true;
-      // The short options of all commands are -h, -q, -v and -V. They may be combined (e.g. -qv), so
+      // The short options of all commands are -h, -q, -v and -V. They may be combined (e.g. -qv),
+      // so
       // look for a 'v' after the leading dash.
       if (sArg.matches ("-[hqvV]+") && sArg.indexOf ('v') > 0)
         return true;

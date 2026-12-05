@@ -156,7 +156,13 @@ public final class RemoteRepositoryTest
                                          "    <property name=\"allow-insecure\">true</property>\n" +
                                          "  </repository>\n");
 
-    CliResult aResult = CliRunner.run ("upload", "--config", sConfig, "--repo", "remote", "com.test:mini:1.0", VALID_XSD);
+    CliResult aResult = CliRunner.run ("upload",
+                                       "--config",
+                                       sConfig,
+                                       "--repo",
+                                       "remote",
+                                       "com.test:mini:1.0",
+                                       VALID_XSD);
     assertEquals (aResult.err (), ScubaCli.EXIT_OK, aResult.exitCode ());
     assertTrue (m_aStore.keySet ().toString (), m_aStore.containsKey ("/repo/com/test/mini/1/mini-1.xsd"));
     assertTrue (m_aStore.keySet ().toString (), m_aStore.containsKey ("/repo/com/test/mini/1/mini-1.xsd.sha256"));
@@ -226,7 +232,13 @@ public final class RemoteRepositoryTest
                                    sURL +
                                    "</property>\n" +
                                    "  </repository>\n");
-    CliResult aResult = CliRunner.run ("upload", "--config", sConfig, "--repo", "remote", "com.test:mini:1.0", VALID_XSD);
+    CliResult aResult = CliRunner.run ("upload",
+                                       "--config",
+                                       sConfig,
+                                       "--repo",
+                                       "remote",
+                                       "com.test:mini:1.0",
+                                       VALID_XSD);
     assertEquals (ScubaCli.EXIT_ERROR, aResult.exitCode ());
     assertTrue (aResult.err (), aResult.err ().contains ("allow-insecure"));
     assertTrue (m_aStore.isEmpty ());

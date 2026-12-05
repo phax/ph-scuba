@@ -88,9 +88,10 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
   /**
    * Set the resolver for <code>requires</code> and <code>partialRequires</code> of an uploaded VES
    * that are not contained in the target repository, e.g. rule sets built into the application that
-   * executes the VES. It is passed to {@link VESLoader#setRequirementResolver(IVESRequirementResolver)}
-   * and only called if the repository contains no VES for the required VESID. Without a resolver
-   * (the default), such a requirement is refused.
+   * executes the VES. It is passed to
+   * {@link VESLoader#setRequirementResolver(IVESRequirementResolver)} and only called if the
+   * repository contains no VES for the required VESID. Without a resolver (the default), such a
+   * requirement is refused.
    *
    * @param aRequirementResolver
    *        The resolver to use. May be <code>null</code> to only resolve requirements from the
@@ -119,8 +120,8 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
    */
   @Nullable
   private static DVRCoordinate _createStaticCoordinateOrNull (@Nullable final String sGroupID,
-                                                             @Nullable final String sArtifactID,
-                                                             @Nullable final String sVersion)
+                                                              @Nullable final String sArtifactID,
+                                                              @Nullable final String sVersion)
   {
     final DVRVersion aVersion = DVRVersion.parseOrNull (sVersion);
     if (aVersion == null || !aVersion.isStaticVersion ())

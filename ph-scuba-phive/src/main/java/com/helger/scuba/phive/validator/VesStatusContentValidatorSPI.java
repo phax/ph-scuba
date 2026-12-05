@@ -79,8 +79,8 @@ public final class VesStatusContentValidatorSPI implements IUploadContentValidat
    */
   @Nullable
   private static DVRCoordinate _createStaticCoordinateOrNull (@Nullable final String sGroupID,
-                                                             @Nullable final String sArtifactID,
-                                                             @Nullable final String sVersion)
+                                                              @Nullable final String sArtifactID,
+                                                              @Nullable final String sVersion)
   {
     final DVRVersion aVersion = DVRVersion.parseOrNull (sVersion);
     if (aVersion == null || !aVersion.isStaticVersion ())

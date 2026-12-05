@@ -281,7 +281,7 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   {
     ValueEnforcer.notNull (aSettings, "Settings");
     final ZipWalkerSettings aCopy = aSettings.getClone ();
-    RW_LOCK.writeLocked ( () -> s_aSettings = aCopy);
+    RW_LOCK.writeLocked (() -> s_aSettings = aCopy);
   }
 
   /**
@@ -297,8 +297,9 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   }
 
   /**
-   * Set the limits of this instance. The instances are created by the {@link UploadContentValidator}
-   * and are not shared, so they only apply to the uploader that owns it.
+   * Set the limits of this instance. The instances are created by the
+   * {@link UploadContentValidator} and are not shared, so they only apply to the uploader that owns
+   * it.
    *
    * @param aZipWalkerSettings
    *        The settings to use. They are copied. May be <code>null</code> to use the global limits
@@ -346,8 +347,7 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   }
 
   @Nullable
-  private static String _getErrorText (@NonNull final ZipWalkResult aResult,
-                                       @NonNull final ZipWalkerSettings aSettings)
+  private static String _getErrorText (@NonNull final ZipWalkResult aResult, @NonNull final ZipWalkerSettings aSettings)
   {
     return switch (aResult.getResult ())
     {

@@ -89,8 +89,8 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
   }
 
   /**
-   * Resolves the includes and imports of a compiled XSD against the other entries of its
-   * container. Every reference that cannot be resolved is an error.
+   * Resolves the includes and imports of a compiled XSD against the other entries of its container.
+   * Every reference that cannot be resolved is an error.
    */
   private static final class ContainerLSResourceResolver implements LSResourceResolver
   {

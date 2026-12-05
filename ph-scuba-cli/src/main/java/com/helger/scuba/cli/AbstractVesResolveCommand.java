@@ -102,7 +102,13 @@ abstract class AbstractVesResolveCommand implements Callable <Integer>
         return Integer.valueOf (ScubaCli.EXIT_FAILURE);
       }
 
-      aLog.debug ("'" + m_sGroupArtifact + "' with '" + getPseudoVersionName () + "' resolves to '" + aVESID.getAsSingleID () + "'");
+      aLog.debug ("'" +
+                  m_sGroupArtifact +
+                  "' with '" +
+                  getPseudoVersionName () +
+                  "' resolves to '" +
+                  aVESID.getAsSingleID () +
+                  "'");
       final PrintWriter aOut = m_aSpec.commandLine ().getOut ();
       aOut.println (aVESID.getAsSingleID ());
       aOut.flush ();

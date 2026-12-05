@@ -77,8 +77,8 @@ public final class VesAddCommand extends AbstractVesUploadCommand <VesType>
 
   @Override
   @NonNull
-  protected EChange upload (@NonNull final PhiveUploader aUploader, @NonNull final VesType aObj) throws IOException,
-                                                                                                    ScubaException
+  protected EChange upload (@NonNull final PhiveUploader aUploader,
+                            @NonNull final VesType aObj) throws IOException, ScubaException
   {
     return aUploader.addVES (aObj);
   }

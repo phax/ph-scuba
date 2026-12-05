@@ -92,7 +92,7 @@ public final class ValidateCommand implements Callable <Integer>
     try (final ConfiguredRepoStorage aConfiguredRepo = m_aRepoOptions.isRepositorySelected () ? m_aRepoOptions.createRepoStorage (m_aSpec,
                                                                                                                                   aLog,
                                                                                                                                   false)
-                                                                                         : null)
+                                                                                              : null)
     {
       // Without a repository, references cannot be resolved against anything
       final IRepoStorageWithToc aRepo = aConfiguredRepo != null ? aConfiguredRepo.getRepoStorage ()

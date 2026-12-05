@@ -117,7 +117,7 @@ public final class VesCommandTest
                                                                              ERepoWritable.WITHOUT_WRITE,
                                                                              ERepoDeletable.WITHOUT_DELETE);
     final IRepoStorageReadItem aItem = aRepo.read (RepoStorageKeyOfArtefact.of (DVRCoordinate.parseOrNull (sVESID),
-                                                                               VESLoader.FILE_EXT_STATUS));
+                                                                                VESLoader.FILE_EXT_STATUS));
     assertNotNull (aItem);
     final VesStatusType ret = new VESStatus1Marshaller ().read (aItem.getContent ().getBufferedInputStream ());
     assertNotNull (ret);
@@ -174,8 +174,7 @@ public final class VesCommandTest
     final String sVESID = _addVes ("1.0");
 
     // Author is required
-    assertEquals (ScubaCli.EXIT_USAGE,
-                  CliRunner.run ("ves", "deprecate", "--basedir", m_sBaseDir, sVESID).exitCode ());
+    assertEquals (ScubaCli.EXIT_USAGE, CliRunner.run ("ves", "deprecate", "--basedir", m_sBaseDir, sVESID).exitCode ());
 
     // Replacement does not exist
     CliResult aResult = CliRunner.run ("ves",
@@ -285,8 +284,7 @@ public final class VesCommandTest
                                  "2027-01-01T00:00:00Z",
                                  "--to",
                                  "2026-01-01T00:00:00Z",
-                                 sVESID)
-                           .exitCode ());
+                                 sVESID).exitCode ());
 
     final CliResult aResult = CliRunner.run ("ves",
                                              "validity",

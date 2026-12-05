@@ -80,7 +80,7 @@ public final class SPDXHelper
       ALL_ENTRIES.add (new SpdxEntry (sID, sName));
     }
     // The IDs are unique case-insensitively, so this is a total order
-    ALL_ENTRIES.sort ( (a, b) -> a.getID ().compareToIgnoreCase (b.getID ()));
+    ALL_ENTRIES.sort ((a, b) -> a.getID ().compareToIgnoreCase (b.getID ()));
   }
 
   private SPDXHelper ()

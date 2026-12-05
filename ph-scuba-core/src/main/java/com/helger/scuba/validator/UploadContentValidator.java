@@ -216,10 +216,7 @@ public class UploadContentValidator implements IUploadContentValidatorRegistry
       // Collect errors in a local list so we can prefix them with context path
       final ErrorList aLocalErrors = new ErrorList ();
       // SPI validators register lower case extensions only
-      final boolean bValid = aValidator.isValidContent (_unifyFileExt (sFileExt),
-                                                     aIS,
-                                                     aContainer,
-                                                     aLocalErrors);
+      final boolean bValid = aValidator.isValidContent (_unifyFileExt (sFileExt), aIS, aContainer, aLocalErrors);
 
       // Transfer errors with context path prefix
       for (final IError aError : aLocalErrors)

@@ -127,8 +127,8 @@ final class CliHelper
    * @param aSpec
    *        The command, for usage errors. May not be <code>null</code>.
    * @param sCoordinate
-   *        The coordinate in the form <code>groupID:artifactID:version[:classifier]</code>. May
-   *        not be <code>null</code>.
+   *        The coordinate in the form <code>groupID:artifactID:version[:classifier]</code>. May not
+   *        be <code>null</code>.
    * @return The parsed coordinate. Never <code>null</code>.
    * @throws ParameterException
    *         If the coordinate cannot be parsed or uses a pseudo version.
@@ -144,7 +144,9 @@ final class CliHelper
                                                           "' is not a valid coordinate - expected 'groupID:artifactID:version[:classifier]'");
     if (!ret.getVersionObj ().isStaticVersion ())
       throw new ParameterException (aSpec.commandLine (),
-                                    "The coordinate '" + sCoordinate + "' must use a static version, not a pseudo version");
+                                    "The coordinate '" +
+                                                          sCoordinate +
+                                                          "' must use a static version, not a pseudo version");
     return ret;
   }
 

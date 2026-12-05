@@ -138,8 +138,7 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
    *
    * @return {@link ScubaCli#EXIT_OK} if the file was uploaded (or would be uploaded in dry run
    *         mode), {@link ScubaCli#EXIT_FAILURE} if its hash value does not match or its content is
-   *         not valid, and
-   *         {@link ScubaCli#EXIT_CONFLICT} if the artefact already exists.
+   *         not valid, and {@link ScubaCli#EXIT_CONFLICT} if the artefact already exists.
    * @throws Exception
    *         On technical errors
    */
@@ -175,7 +174,8 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
       final ScubaUploader aUploader = new ScubaUploader (aRepo,
                                                          new ScubaUploaderSettings ().setAllowOverwriteExisting (m_bOverwrite));
 
-      // Checked upfront, so that a dry run detects the conflict as well and it gets its own exit code
+      // Checked upfront, so that a dry run detects the conflict as well and it gets its own exit
+      // code
       if (aUploader.existsResource (aCoordinate, sFileExt) && !m_bOverwrite)
       {
         aLog.error ("The " +

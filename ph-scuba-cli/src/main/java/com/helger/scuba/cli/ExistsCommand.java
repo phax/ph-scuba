@@ -37,7 +37,9 @@ import picocli.CommandLine.Spec;
  * @author Philip Helger
  * @since 1.2.0
  */
-@Command (name = "exists", mixinStandardHelpOptions = true, description = "Check if an artefact exists in the repository.")
+@Command (name = "exists",
+          mixinStandardHelpOptions = true,
+          description = "Check if an artefact exists in the repository.")
 public final class ExistsCommand implements Callable <Integer>
 {
   /** The model of this command, for the output streams and usage errors. Injected by picocli. */
@@ -82,11 +84,7 @@ public final class ExistsCommand implements Callable <Integer>
       final IRepoStorageWithToc aRepo = aConfiguredRepo.getRepoStorage ();
       if (aRepo.exists (RepoStorageKeyOfArtefact.of (aCoordinate, sFileExt)))
       {
-        aLog.info ("The artefact '" +
-                   aCoordinate.getAsSingleID () +
-                   "' with file extension '" +
-                   sFileExt +
-                   "' exists");
+        aLog.info ("The artefact '" + aCoordinate.getAsSingleID () + "' with file extension '" + sFileExt + "' exists");
         return Integer.valueOf (ScubaCli.EXIT_OK);
       }
       aLog.error ("The artefact '" +

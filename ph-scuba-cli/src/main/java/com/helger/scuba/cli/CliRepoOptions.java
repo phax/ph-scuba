@@ -132,7 +132,9 @@ final class CliRepoOptions
       throw new ParameterException (aCL, "--config requires --repo");
     if (!m_aConfigFile.isFile ())
       throw new ParameterException (aCL,
-                                    "The repository configuration file '" + m_aConfigFile.getPath () + "' does not exist");
+                                    "The repository configuration file '" +
+                                         m_aConfigFile.getPath () +
+                                         "' does not exist");
 
     final ErrorList aErrorList = new ErrorList ();
     final RepoStorageConfig aConfig = RepoStorageConfigReader.read (m_aConfigFile, aErrorList);
@@ -204,8 +206,8 @@ final class CliRepoOptions
    */
   @NonNull
   ConfiguredRepoStorage createRepoStorage (@NonNull final CommandSpec aSpec,
-                                         @NonNull final ILogHandler aLog,
-                                         final boolean bWritable)
+                                           @NonNull final ILogHandler aLog,
+                                           final boolean bWritable)
   {
     final CommandLine aCL = aSpec.commandLine ();
     final RepoStorageDefinition aDefinition;

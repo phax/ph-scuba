@@ -101,8 +101,7 @@ public final class UploadCommand implements Callable <Integer>
    *
    * @return {@link ScubaCli#EXIT_OK} if the file was uploaded (or would be uploaded in dry run
    *         mode), {@link ScubaCli#EXIT_FAILURE} if its hash value does not match or its content is
-   *         not valid, and
-   *         {@link ScubaCli#EXIT_CONFLICT} if the artefact already exists.
+   *         not valid, and {@link ScubaCli#EXIT_CONFLICT} if the artefact already exists.
    * @throws Exception
    *         On technical errors
    */
@@ -115,8 +114,8 @@ public final class UploadCommand implements Callable <Integer>
     if (sFileExt == null)
       throw new ParameterException (m_aSpec.commandLine (),
                                     "The file '" +
-                                                          m_aFile.getPath () +
-                                                          "' has no file extension - it is needed to select the check and is part of the repository key");
+                                                            m_aFile.getPath () +
+                                                            "' has no file extension - it is needed to select the check and is part of the repository key");
 
     final ScubaUploaderSettings aSettings = m_aCheckOptions.applyTo (m_aSpec,
                                                                      new ScubaUploaderSettings ().setAllowOverwriteExisting (m_bOverwrite)

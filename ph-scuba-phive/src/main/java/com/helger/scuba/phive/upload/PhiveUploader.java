@@ -131,8 +131,8 @@ public class PhiveUploader
   }
 
   /**
-   * @return {@code true} if modifying an existing VES status is refused when its hash value does not
-   *         match its content, {@code false} if only a warning is logged. Default is
+   * @return {@code true} if modifying an existing VES status is refused when its hash value does
+   *         not match its content, {@code false} if only a warning is logged. Default is
    *         {@value #DEFAULT_FAIL_ON_STATUS_HASH_MISMATCH}.
    * @since 1.2.0
    */
@@ -272,8 +272,8 @@ public class PhiveUploader
    *        The repository key of the status. May not be <code>null</code>.
    * @return <code>null</code> if no status exists.
    * @throws IllegalStateException
-   *         If the existing status cannot be read, or if its hash value was not verified as matching
-   *         and {@link #isFailOnStatusHashMismatch()} is enabled.
+   *         If the existing status cannot be read, or if its hash value was not verified as
+   *         matching and {@link #isFailOnStatusHashMismatch()} is enabled.
    */
   @Nullable
   private VesStatusType _readExistingStatus (@NonNull final RepoStorageKey aStatusKey)
