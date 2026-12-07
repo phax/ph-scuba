@@ -63,7 +63,7 @@
   </developers>
 
   <properties>
-    <ph-commons.version>12.9.0</ph-commons.version>
+    <ph-commons.version>12.9.1</ph-commons.version>
     <ph-web.version>11.5.2</ph-web.version>
     <ph-diver.version>4.5.0</ph-diver.version>
     <phive.version>12.5.0</phive.version>
