@@ -116,9 +116,9 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
    * Keeps track of the nested archives of one walk, so that the path of an entry can be split into
    * the path of its archive and the path inside that archive. The {@link ZipWalker} walks depth
    * first, so only the nested archives that are currently open need to be known. It also detects
-   * paths that are not unique: duplicate entries and entries whose path collides with the path of an
-   * entry of a nested archive (e.g. the entry <code>a.zip/b.xsd</code> next to the nested archive
-   * <code>a.zip</code> that contains <code>b.xsd</code>).
+   * paths that are not unique: duplicate entries and entries whose path collides with the path of
+   * an entry of a nested archive (e.g. the entry <code>a.zip/b.xsd</code> next to the nested
+   * archive <code>a.zip</code> that contains <code>b.xsd</code>).
    */
   private static final class ArchiveTracker
   {
@@ -151,7 +151,8 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
     }
 
     /**
-     * Check an entry passed to {@link IZipWalkerCallback#onEntry(String, ZipEntry, int, InputStream)}.
+     * Check an entry passed to
+     * {@link IZipWalkerCallback#onEntry(String, ZipEntry, int, InputStream)}.
      *
      * @param sPath
      *        The full path of the entry. May not be <code>null</code>.
@@ -479,13 +480,13 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
           // stops the walk.
           LOGGER.debug ("Recursively validating ZIP entry '" + sPath + "'");
           final String sArchivePrefix = aTracker.getArchivePrefix (sPath);
-          final IUploadContainerContext aContainer = new ZipContainerContext (aCache,
-                                                                              sArchivePrefix,
-                                                                              sPath.substring (sArchivePrefix.length ()));
+          final IUploadContainerContext aZipContainer = new ZipContainerContext (aCache,
+                                                                                 sArchivePrefix,
+                                                                                 sPath.substring (sArchivePrefix.length ()));
           return EContinue.valueOf (m_aRegistry.validateContent ("zip:" + sPath,
                                                                  sEntryExt,
                                                                  aEntryIS,
-                                                                 aContainer,
+                                                                 aZipContainer,
                                                                  aErrorList));
         }
 
