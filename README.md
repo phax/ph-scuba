@@ -146,7 +146,7 @@ mvn clean install
 
 ## News and Noteworthy
 
-v2.0.0 - work in progress
+v2.0.0 - 2026-12-09
 * **Requires Java 21 or later** (was Java 17)
 * Updated to phive 13.0.2 (major release) and ph-schematron 11.2.0 (major release)
 * `VesContentValidatorSPI` uses the new `VESLoaderConfig` of phive 13 to configure the eager requirement loading and the requirement resolver
@@ -155,14 +155,17 @@ v2.0.0 - work in progress
 * **Incompatible:** the SPI methods `IUploadContentValidatorSPI.initRepoStorage` and `initContentValidatorRegistry` were replaced by `init (IUploadContentValidatorInitContext)`, which also provides the `ScubaUploaderSettings`, so that every validator can read them
 * **Incompatible:** `PhiveUploader.DEFAULT_FAIL_ON_STATUS_HASH_MISMATCH` is now `true`: modifying a VES status whose hash value does not match or cannot be verified is refused (also in the command line client)
 * The command line commands `ves deprecate`, `ves undeprecate` and `ves validity` got the option `--ignore-status-hash`, to change a status whose hash value does not match or cannot be verified
-* **Security:** `.xsd` and `.xslt` files are checked with a streaming SAX parser instead of a DOM, and every checked file or ZIP entry (except ZIP archives) is limited to 20 MiB (`ScubaUploaderSettings.setMaxContentBytes`, command line option `--max-content-size`), so that a small ZIP archive with a highly compressed entry cannot exhaust the memory. Added `ContentLimitHelper` for custom validators
+* **Security:** `.xsd` and `.xslt` files are checked with a streaming SAX parser instead of a DOM, and every checked file or ZIP entry (except ZIP archives) is limited to 20 MiB (`ScubaUploaderSettings.setMaxContentBytes`, command line option `--max-content-size`), so that a small ZIP archive with a highly compressed entry cannot exhaust the memory.
+  Added `ContentLimitHelper` for custom validators
 * **Security:** the default maximum total uncompressed size of ZIP archives was lowered from 1 GiB to 100 MiB (`ZipContentValidator.DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES`)
 * **Incompatible:** `IUploadContentValidatorSPI.isValidContent` and `IUploadContentValidatorRegistry.validateContent` have the new parameter `IUploadContainerContext` (`null` for content that is not in a container, e.g. a ZIP archive); the variants without it were removed
 * **Security:** ZIP archives with entry paths that are not unique (duplicate entries, or an entry that collides with an entry of a nested ZIP archive) are refused
 * Checking ZIP archives with many nested archives is no longer quadratic in the number of nested archives
 * The command line client and `ScubaUploader.uploadResource` read the content to upload only once, so that the checked content (and the hash value) always belongs to the uploaded content
-* **Security:** `PhiveUploader.addVESStatus` (command line `ves add-status`) requires the VES to exist, and replaces an existing status only if its hash value is verified and the new history starts with the unchanged existing history, so that the history cannot be rewritten. Added `PhiveUploader.checkVESStatusUpload` for the same checks without writing
-* **Incompatible:** the methods `addVES`, `addVESStatus`, `setVESDeprecated`, `setVESNotDeprecated` and `setVESValidityDate` of `PhiveUploader` return the new enum `EPhiveUploadResult` instead of `EChange`. Failures are returned as result (e.g. `VES_NOT_FOUND`, `STATUS_HASH_MISMATCH`, `INVALID_CONTENT`, `ALREADY_EXISTS`) instead of `EChange.UNCHANGED`, `ScubaException`, `IllegalStateException` or `UncheckedIOException`; only `IOException` is still thrown
+* **Security:** `PhiveUploader.addVESStatus` (command line `ves add-status`) requires the VES to exist, and replaces an existing status only if its hash value is verified and the new history starts with the unchanged existing history, so that the history cannot be rewritten.
+  Added `PhiveUploader.checkVESStatusUpload` for the same checks without writing
+* **Incompatible:** the methods `addVES`, `addVESStatus`, `setVESDeprecated`, `setVESNotDeprecated` and `setVESValidityDate` of `PhiveUploader` return the new enum `EPhiveUploadResult` instead of `EChange`.
+  Failures are returned as result (e.g. `VES_NOT_FOUND`, `STATUS_HASH_MISMATCH`, `INVALID_CONTENT`, `ALREADY_EXISTS`) instead of `EChange.UNCHANGED`, `ScubaException`, `IllegalStateException` or `UncheckedIOException`; only `IOException` is still thrown
 * The Docker image contains an AOT cache of JDK 25, created by a training run when the image is built, so that every run starts considerably faster
 * Fixed the Docker image for a non-root user (`--user`): the folder of the JAR was not accessible
 * The Docker image sets `-Djava.security.egd=file:/dev/urandom`, `-XX:MinRAMPercentage=50 -XX:MaxRAMPercentage=80` (the heap follows a memory limit of the container) and the label `org.opencontainers.image.version`
