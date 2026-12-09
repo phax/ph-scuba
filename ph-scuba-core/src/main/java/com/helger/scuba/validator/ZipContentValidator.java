@@ -74,13 +74,13 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   /**
    * The folder with the metadata files that macOS adds when creating a ZIP archive.
    *
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public static final String MACOS_FOLDER = "__MACOSX/";
   /**
    * Default: skip the folder {@value #MACOS_FOLDER}
    *
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public static final boolean DEFAULT_SKIP_MACOS_FOLDER = true;
 
@@ -287,7 +287,7 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   /**
    * @return A copy of the limits of this instance or <code>null</code> if the global limits of
    *         {@link #getSettings()} apply.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   @Nullable
   @ReturnsMutableCopy
@@ -304,7 +304,7 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
    * @param aZipWalkerSettings
    *        The settings to use. They are copied. May be <code>null</code> to use the global limits
    *        of {@link #getSettings()}.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public void setZipWalkerSettings (@Nullable final ZipWalkerSettings aZipWalkerSettings)
   {
@@ -314,7 +314,7 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   /**
    * @return {@code true} if the entries of the folder {@value #MACOS_FOLDER} in the root of an
    *         archive are skipped. Default is {@value #DEFAULT_SKIP_MACOS_FOLDER}.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public boolean isSkipMacOsFolder ()
   {
@@ -327,7 +327,7 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
    *
    * @param bSkip
    *        {@code true} to skip them, {@code false} to validate them like all other entries.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public void setSkipMacOsFolder (final boolean bSkip)
   {

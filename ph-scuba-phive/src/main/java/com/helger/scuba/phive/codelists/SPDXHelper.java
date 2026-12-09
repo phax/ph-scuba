@@ -163,7 +163,7 @@ public final class SPDXHelper
    *
    * @return A copy of all licenses, sorted case-insensitively by ID. Never <code>null</code> nor
    *         empty.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   @NonNull
   @Nonempty

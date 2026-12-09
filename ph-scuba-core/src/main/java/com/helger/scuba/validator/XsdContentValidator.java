@@ -68,7 +68,7 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
   /**
    * Default: do not compile the XSD
    *
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public static final boolean DEFAULT_COMPILE_SCHEMA = false;
 
@@ -187,7 +187,7 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
   /**
    * @return {@code true} if the XSD is compiled, {@code false} if only well-formedness and the root
    *         element are checked. Default is {@value #DEFAULT_COMPILE_SCHEMA}.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public boolean isCompileSchema ()
   {
@@ -200,7 +200,7 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
    * @param bCompile
    *        {@code true} to compile, {@code false} to only check well-formedness and the root
    *        element.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public void setCompileSchema (final boolean bCompile)
   {

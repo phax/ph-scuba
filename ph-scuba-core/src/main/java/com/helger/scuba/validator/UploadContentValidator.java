@@ -117,7 +117,7 @@ public class UploadContentValidator implements IUploadContentValidatorRegistry
    *        The repository storage. May not be <code>null</code>.
    * @param aSettings
    *        The settings to apply. May not be <code>null</code>.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public UploadContentValidator (@NonNull final IRepoStorageWithToc aRepo,
                                  @NonNull final ScubaUploaderSettings aSettings)

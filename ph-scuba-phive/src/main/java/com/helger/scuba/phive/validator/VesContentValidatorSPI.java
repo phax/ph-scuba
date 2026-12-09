@@ -37,6 +37,7 @@ import com.helger.phive.ves.engine.load.IVESRequirementResolver;
 import com.helger.phive.ves.engine.load.LoadedVES;
 import com.helger.phive.ves.engine.load.VESLoader;
 import com.helger.phive.ves.engine.load.VESLoader.VESLoaderStatus;
+import com.helger.phive.ves.engine.load.VESLoaderConfig;
 import com.helger.phive.ves.model.v1.VES1Marshaller;
 import com.helger.phive.ves.v10.VesLicenseType;
 import com.helger.phive.ves.v10.VesResourceType;
@@ -89,8 +90,8 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
    * Set the resolver for <code>requires</code> and <code>partialRequires</code> of an uploaded VES
    * that are not contained in the target repository, e.g. rule sets built into the application that
    * executes the VES. It is passed to
-   * {@link VESLoader#setRequirementResolver(IVESRequirementResolver)} and only called if the
-   * repository contains no VES for the required VESID. Without a resolver (the default), such a
+   * {@code VESLoaderConfig.Builder.requirementResolver(IVESRequirementResolver)} and only called if
+   * the repository contains no VES for the required VESID. Without a resolver (the default), such a
    * requirement is refused.
    *
    * @param aRequirementResolver
@@ -221,12 +222,15 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
     // requirements now, so that a missing one is detected at upload time. A requirement that is not
     // in the repository may be supplied by the optional requirement resolver.
     final ErrorList aVESErrorList = new ErrorList ();
-    final LoadedVES aLoadedVES = new VESLoader (m_aRepo).setUseEagerRequirementLoading (true)
-                                                        .setRequirementResolver (m_aRequirementResolver)
-                                                        .convertToLoadedVES (ValidationExecutorSetStatus.createValidNow (),
-                                                                             aVes,
-                                                                             new VESLoaderStatus (),
-                                                                             aVESErrorList);
+    final LoadedVES aLoadedVES = new VESLoader (m_aRepo,
+                                                VESLoaderConfig.builder ()
+                                                               .useEagerRequirementLoading (true)
+                                                               .requirementResolver (m_aRequirementResolver)
+                                                               .build ()).convertToLoadedVES (ValidationExecutorSetStatus.createValidNow (),
+                                                                                              aVes,
+                                                                                              new VESLoaderStatus (),
+                                                                                              aVESErrorList);
+
     if (aLoadedVES == null)
     {
       // Transfer VES loader errors to our error list

@@ -12,7 +12,7 @@ mvn test -pl ph-scuba-core # Run tests for a single module
 mvn test -pl ph-scuba-core -Dtest=XsdContentValidatorTest  # Run a single test class
 ```
 
-Java 17+ and Maven 3.9+ required. No linter or formatter configured separately - formatting is enforced by the parent POM (`com.helger:parent-pom`).
+Java 21+ and Maven 3.9+ required. No linter or formatter configured separately - formatting is enforced by the parent POM (`com.helger:parent-pom`).
 
 ## Spelling
 

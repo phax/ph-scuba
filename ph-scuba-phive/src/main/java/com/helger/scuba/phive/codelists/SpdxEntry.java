@@ -30,7 +30,7 @@ import com.helger.base.tostring.ToStringGenerator;
  * A single license of the SPDX license list, as provided by {@link SPDXHelper#getAllSpdxEntries()}.
  *
  * @author Philip Helger
- * @since 1.2.1
+ * @since 2.0.0
  */
 @Immutable
 public final class SpdxEntry implements IHasID <String>, IHasName

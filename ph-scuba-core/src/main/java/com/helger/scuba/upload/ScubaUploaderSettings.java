@@ -44,13 +44,13 @@ public class ScubaUploaderSettings
   /**
    * Default: skip the folder <code>__MACOSX/</code> of ZIP archives created on macOS
    *
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public static final boolean DEFAULT_SKIP_ZIP_MACOS_FOLDER = ZipContentValidator.DEFAULT_SKIP_MACOS_FOLDER;
   /**
    * Default: do not compile XSDs, only check them for well-formedness and the root element
    *
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public static final boolean DEFAULT_COMPILE_XSD = false;
 
@@ -123,7 +123,7 @@ public class ScubaUploaderSettings
    *
    * @return A copy of the limits of this uploader or <code>null</code> if the global limits of
    *         {@link ZipContentValidator#getSettings()} apply. Default is <code>null</code>.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   @Nullable
   @ReturnsMutableCopy
@@ -140,7 +140,7 @@ public class ScubaUploaderSettings
    *        The limits to use. They are copied. May be <code>null</code> to use the global limits of
    *        {@link ZipContentValidator#getSettings()}.
    * @return this for chaining
-   * @since 1.2.1
+   * @since 2.0.0
    */
   @NonNull
   public final ScubaUploaderSettings setZipWalkerSettings (@Nullable final ZipWalkerSettings aZipWalkerSettings)
@@ -155,7 +155,7 @@ public class ScubaUploaderSettings
    * @return {@code true} if the entries of the folder <code>__MACOSX/</code> (metadata files that
    *         macOS adds when creating a ZIP archive) are not checked, {@code false} if they are
    *         checked like all other entries. Default is {@value #DEFAULT_SKIP_ZIP_MACOS_FOLDER}.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public final boolean isSkipZipMacOsFolder ()
   {
@@ -168,7 +168,7 @@ public class ScubaUploaderSettings
    * @param bSkip
    *        {@code true} to skip it, {@code false} to check its entries like all other entries.
    * @return this for chaining
-   * @since 1.2.1
+   * @since 2.0.0
    */
   @NonNull
   public final ScubaUploaderSettings setSkipZipMacOsFolder (final boolean bSkip)
@@ -183,7 +183,7 @@ public class ScubaUploaderSettings
    * @return {@code true} if XSDs are compiled, so that e.g. unresolvable type references and
    *         includes or imports are detected, {@code false} if they are only checked for
    *         well-formedness and the root element. Default is {@value #DEFAULT_COMPILE_XSD}.
-   * @since 1.2.1
+   * @since 2.0.0
    */
   public final boolean isCompileXsd ()
   {
@@ -198,7 +198,7 @@ public class ScubaUploaderSettings
    *        {@code true} to compile, {@code false} to only check well-formedness and the root
    *        element.
    * @return this for chaining
-   * @since 1.2.1
+   * @since 2.0.0
    */
   @NonNull
   public final ScubaUploaderSettings setCompileXsd (final boolean bCompile)

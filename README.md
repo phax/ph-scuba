@@ -129,7 +129,7 @@ Alternate usage as a Maven BOM (put it in the `<dependencyManagement>` section a
 ## Building from Source
 
 Prerequisites:
-- Java 17+
+- Java 21+
 - Apache Maven 3.9+
 
 ```bash
@@ -146,7 +146,10 @@ mvn clean install
 
 ## News and Noteworthy
 
-v1.2.1 - work in progress
+v2.0.0 - work in progress
+* **Requires Java 21 or later** (was Java 17)
+* Updated to phive 13.0.2 (major release) and ph-schematron 11.2.0 (major release)
+* `VesContentValidatorSPI` uses the new `VESLoaderConfig` of phive 13 to configure the eager requirement loading and the requirement resolver
 * The Docker image contains an AOT cache of JDK 25, created by a training run when the image is built, so that every run starts considerably faster
 * Fixed the Docker image for a non-root user (`--user`): the folder of the JAR was not accessible
 * The Docker image sets `-Djava.security.egd=file:/dev/urandom`, `-XX:MinRAMPercentage=50 -XX:MaxRAMPercentage=80` (the heap follows a memory limit of the container) and the label `org.opencontainers.image.version`

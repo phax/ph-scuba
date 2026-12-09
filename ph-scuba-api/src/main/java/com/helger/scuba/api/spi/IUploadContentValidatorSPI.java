@@ -110,7 +110,7 @@ public interface IUploadContentValidatorSPI
    * @return {@code true} if the content is valid for this file type, {@code false} otherwise.
    * @throws IOException
    *         On IO error
-   * @since 1.2.1
+   * @since 2.0.0
    */
   default boolean isValidContent (@NonNull final String sFileExt,
                                   @NonNull final InputStream aIS,

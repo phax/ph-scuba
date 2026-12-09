@@ -29,7 +29,7 @@ import picocli.CommandLine.ParameterException;
  * The options of the content checks, shared by the commands that check arbitrary files.
  *
  * @author Philip Helger
- * @since 1.2.1
+ * @since 2.0.0
  */
 final class CliCheckOptions
 {

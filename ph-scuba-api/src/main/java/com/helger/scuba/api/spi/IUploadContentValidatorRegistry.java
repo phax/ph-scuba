@@ -90,7 +90,7 @@ public interface IUploadContentValidatorRegistry
    * @return {@code true} if the content is valid, {@code false} otherwise.
    * @throws IOException
    *         On IO error
-   * @since 1.2.1
+   * @since 2.0.0
    */
   default boolean validateContent (@NonNull final String sContextPath,
                                    @NonNull final String sFileExt,
