@@ -73,7 +73,7 @@ public final class UploadCommandTest
   public void testUploadExpectedSha256 () throws Exception
   {
     final String sBaseDir = m_aTempFolder.newFolder ("repo").getAbsolutePath ();
-    final String sSha256 = CliHelper.getSha256Hex (new File (VALID_XSD));
+    final String sSha256 = CliHelper.getSha256Hex (CliHelper.readInputFile (new File (VALID_XSD)));
 
     CliResult aResult = CliRunner.run ("upload",
                                        "--basedir",

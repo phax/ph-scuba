@@ -16,11 +16,14 @@
  */
 package com.helger.scuba.validator;
 
+import java.io.IOException;
 import java.io.InputStream;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import com.helger.annotation.style.IsSPIImplementation;
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.ICommonsSet;
 import com.helger.diagnostics.error.SingleError;
@@ -30,6 +33,10 @@ import com.helger.schematron.errorhandler.WrappedCollectingPSErrorHandler;
 import com.helger.schematron.exchange.PSReader;
 import com.helger.schematron.model.IPSElement;
 import com.helger.schematron.model.PSSchema;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.ContentLimitHelper;
+import com.helger.scuba.api.spi.IUploadContainerContext;
+import com.helger.scuba.api.spi.IUploadContentValidatorInitContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
 import com.helger.xml.microdom.IMicroDocument;
 import com.helger.xml.microdom.serialize.MicroReader;
@@ -50,9 +57,17 @@ public final class SchContentValidator implements IUploadContentValidatorSPI
   /** The file extension handled by this validator. */
   public static final String FILE_EXT_SCH = ".sch";
 
+  private long m_nMaxContentBytes = ScubaUploaderSettings.DEFAULT_MAX_CONTENT_BYTES;
+
   /** Default constructor. */
   public SchContentValidator ()
   {}
+
+  @Override
+  public void init (@NonNull final IUploadContentValidatorInitContext aContext)
+  {
+    m_nMaxContentBytes = aContext.getSettings ().getMaxContentBytes ();
+  }
 
   @NonNull
   public ICommonsSet <String> getSupportedFileExtensions ()
@@ -62,8 +77,15 @@ public final class SchContentValidator implements IUploadContentValidatorSPI
 
   public boolean isValidContent (@NonNull final String sFileExt,
                                  @NonNull final InputStream aIS,
-                                 @NonNull final ErrorList aErrorList)
+                                 @Nullable final IUploadContainerContext aContainer,
+                                 @NonNull final ErrorList aErrorList) throws IOException
   {
+    // Refuse oversized content before parsing it - the Schematron reader needs the whole document
+    // in memory
+    final byte [] aBytes = ContentLimitHelper.readAllBytes (aIS, m_nMaxContentBytes, aErrorList);
+    if (aBytes == null)
+      return false;
+
     // Check well-formedness. Unlike for XSDs, the parser defaults stay in place, so no DOCTYPE is
     // allowed.
     final SAXReaderSettings aDRS = new SAXReaderSettings ().setErrorHandler (new WrappedCollectingSAXErrorHandler (aErrorList));
@@ -72,7 +94,7 @@ public final class SchContentValidator implements IUploadContentValidatorSPI
                                                .errorText ("Error parsing XML")
                                                .linkedException (ex)
                                                .build ()));
-    final IMicroDocument aDoc = MicroReader.readMicroXML (aIS, aDRS);
+    final IMicroDocument aDoc = MicroReader.readMicroXML (new NonBlockingByteArrayInputStream (aBytes), aDRS);
     if (aDoc == null)
     {
       aErrorList.add (SingleError.builderError ().errorText ("Schematron is not well-formed XML").build ());

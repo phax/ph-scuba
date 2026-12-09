@@ -35,7 +35,6 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 
-import com.helger.base.state.EChange;
 import com.helger.datetime.helper.PDTFactory;
 import com.helger.diver.api.coord.DVRCoordinate;
 import com.helger.diver.api.version.DVRVersion;
@@ -57,9 +56,9 @@ import com.helger.phive.ves.v10.VesStatusHistoryType;
 import com.helger.phive.ves.v10.VesStatusType;
 import com.helger.phive.ves.v10.VesType;
 import com.helger.phive.ves.v10.VesXsdType;
+import com.helger.scuba.api.ScubaUploaderSettings;
 import com.helger.scuba.phive.validator.VesContentValidatorSPI;
 import com.helger.scuba.upload.ScubaUploader;
-import com.helger.scuba.upload.ScubaUploaderSettings;
 
 /**
  * Test class for {@link PhiveUploader}.
@@ -115,7 +114,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testGetUploader ()
+  public void testGetUploader () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final ScubaUploader aUploader = new ScubaUploader (aRepo);
@@ -183,7 +182,7 @@ public final class PhiveUploaderTest
 
     // Completely empty VES - no groupId, artifactId, version, name, or content
     final VesType aVes = new VesType ();
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.addVES (aVes));
+    assertEquals (EPhiveUploadResult.SERIALIZATION_FAILED, aPhiveUploader.addVES (aVes));
   }
 
   @Test
@@ -198,7 +197,7 @@ public final class PhiveUploaderTest
     aVes.setArtifactId ("incomplete");
     aVes.setVersion ("1.0");
     aVes.setName ("Incomplete VES");
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.addVES (aVes));
+    assertEquals (EPhiveUploadResult.SERIALIZATION_FAILED, aPhiveUploader.addVES (aVes));
   }
 
   @Test
@@ -212,7 +211,7 @@ public final class PhiveUploaderTest
     aVes.setGroupId ("com.test");
     aVes.setArtifactId ("noname");
     aVes.setVersion ("1.0");
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.addVES (aVes));
+    assertEquals (EPhiveUploadResult.SERIALIZATION_FAILED, aPhiveUploader.addVES (aVes));
   }
 
   // -- addVESStatus tests --
@@ -237,10 +236,64 @@ public final class PhiveUploaderTest
     aHistory.addHistoryItem (aHistoryItem);
     aStatus.setHistory (aHistory);
 
-    aPhiveUploader.addVESStatus (aStatus);
+    // The VES must exist
+    assertEquals (EPhiveUploadResult.VES_NOT_FOUND, aPhiveUploader.addVESStatus (aStatus));
+    assertFalse (aRepo.exists (RepoStorageKeyOfArtefact.of (aCoord, VESLoader.FILE_EXT_STATUS)));
+
+    _writeDummyVES (aRepo, aCoord);
+    assertNull (aPhiveUploader.checkVESStatusUpload (aStatus));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.addVESStatus (aStatus));
 
     // Verify it was stored
     assertTrue (aRepo.exists (RepoStorageKeyOfArtefact.of (aCoord, VESLoader.FILE_EXT_STATUS)));
+  }
+
+  @NonNull
+  private static VesStatusHistoryItemType _createHistoryItem (@NonNull final String sValue)
+  {
+    final VesStatusHistoryItemType ret = new VesStatusHistoryItemType ();
+    ret.setChangeDateTime (PDTFactory.getCurrentXMLOffsetDateTimeUTC ());
+    ret.setAuthor ("test");
+    ret.setValue (sValue);
+    return ret;
+  }
+
+  @Test
+  public void testAddVESStatusOverwriteHistory () throws Exception
+  {
+    final IRepoStorageWithToc aRepo = _createRepo ();
+    final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
+    final DVRCoordinate aCoord = _createCoord ();
+    _writeDummyVES (aRepo, aCoord);
+    final OffsetDateTime aFrom = OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, null));
+
+    // An added history item is fine
+    VesStatusType aStatus = _readStatus (aRepo, aCoord);
+    aStatus.getHistory ().addHistoryItem (_createHistoryItem ("Imported"));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.addVESStatus (aStatus));
+    assertEquals (2, _readStatus (aRepo, aCoord).getHistory ().getHistoryItemCount ());
+
+    // A removed history item is refused
+    aStatus = _readStatus (aRepo, aCoord);
+    aStatus.getHistory ().getHistoryItem ().remove (0);
+    assertEquals (EPhiveUploadResult.HISTORY_MODIFIED, aPhiveUploader.checkVESStatusUpload (aStatus));
+    assertEquals (EPhiveUploadResult.HISTORY_MODIFIED, aPhiveUploader.addVESStatus (aStatus));
+
+    // A changed history item is refused
+    aStatus = _readStatus (aRepo, aCoord);
+    aStatus.getHistory ().getHistoryItemAtIndex (0).setAuthor ("Someone else");
+    assertEquals (EPhiveUploadResult.HISTORY_MODIFIED, aPhiveUploader.addVESStatus (aStatus));
+
+    // Other changes with an unchanged history are fine
+    aStatus = _readStatus (aRepo, aCoord);
+    aStatus.setDeprecated (Boolean.TRUE);
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.addVESStatus (aStatus));
+    assertEquals (2, _readStatus (aRepo, aCoord).getHistory ().getHistoryItemCount ());
+
+    // Without overwrite, an existing status is not replaced
+    final PhiveUploader aNoOverwrite = new PhiveUploader (new ScubaUploader (aRepo));
+    assertEquals (EPhiveUploadResult.ALREADY_EXISTS, aNoOverwrite.addVESStatus (_readStatus (aRepo, aCoord)));
   }
 
   @Test
@@ -251,7 +304,7 @@ public final class PhiveUploaderTest
 
     // Completely empty VESStatus - no groupId, artifactId, version, or history
     final VesStatusType aStatus = new VesStatusType ();
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.addVESStatus (aStatus));
+    assertEquals (EPhiveUploadResult.SERIALIZATION_FAILED, aPhiveUploader.addVESStatus (aStatus));
   }
 
   @Test
@@ -266,7 +319,7 @@ public final class PhiveUploaderTest
     aStatus.setArtifactId ("nohistory");
     aStatus.setVersion ("1.0");
     aStatus.setStatusLastModified (PDTFactory.getCurrentXMLOffsetDateTimeUTC ());
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.addVESStatus (aStatus));
+    assertEquals (EPhiveUploadResult.SERIALIZATION_FAILED, aPhiveUploader.addVESStatus (aStatus));
   }
 
   @Test
@@ -282,21 +335,21 @@ public final class PhiveUploaderTest
     aStatus.setVersion ("1.0");
     aStatus.setStatusLastModified (PDTFactory.getCurrentXMLOffsetDateTimeUTC ());
     aStatus.setHistory (new VesStatusHistoryType ());
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.addVESStatus (aStatus));
+    assertEquals (EPhiveUploadResult.SERIALIZATION_FAILED, aPhiveUploader.addVESStatus (aStatus));
   }
 
   // -- setVESDeprecated tests --
 
   @Test
-  public void testSetVESDeprecatedCreatesNewStatus ()
+  public void testSetVESDeprecatedCreatesNewStatus () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
     final DVRCoordinate aCoord = _createCoord ();
     _writeDummyVES (aRepo, aCoord);
 
-    final EChange eChange = aPhiveUploader.setVESDeprecated (aCoord, "No longer maintained");
-    assertEquals (EChange.CHANGED, eChange);
+    final EPhiveUploadResult eResult = aPhiveUploader.setVESDeprecated (aCoord, "No longer maintained");
+    assertEquals (EPhiveUploadResult.CHANGED, eResult);
 
     // Read back and verify
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
@@ -309,7 +362,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESDeprecatedWithReplacement ()
+  public void testSetVESDeprecatedWithReplacement () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -320,8 +373,8 @@ public final class PhiveUploaderTest
     aRepo.write (RepoStorageKeyOfArtefact.of (aReplacement, VESLoader.FILE_EXT_VES),
                  RepoStorageContentByteArray.of ("dummy".getBytes (StandardCharsets.UTF_8)));
 
-    final EChange eChange = aPhiveUploader.setVESDeprecated (aCoord, "Superseded", aReplacement);
-    assertEquals (EChange.CHANGED, eChange);
+    final EPhiveUploadResult eResult = aPhiveUploader.setVESDeprecated (aCoord, "Superseded", aReplacement);
+    assertEquals (EPhiveUploadResult.CHANGED, eResult);
 
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     assertTrue (aStatus.isDeprecated ().booleanValue ());
@@ -333,28 +386,21 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESDeprecatedWithMissingReplacement ()
+  public void testSetVESDeprecatedWithMissingReplacement () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
     final DVRCoordinate aCoord = _createCoord ();
     final DVRCoordinate aReplacement = new DVRCoordinate ("com.test", "myves", DVRVersion.parseOrNull ("2.0"));
+    _writeDummyVES (aRepo, aCoord);
 
-    try
-    {
-      // The replacement is not in the repository
-      aPhiveUploader.setVESDeprecated (aCoord, "Superseded", aReplacement);
-      fail ();
-    }
-    catch (final IllegalStateException ex)
-    {
-      // expected
-    }
+    // The replacement is not in the repository
+    assertEquals (EPhiveUploadResult.INVALID_CONTENT, aPhiveUploader.setVESDeprecated (aCoord, "Superseded", aReplacement));
     assertFalse (aRepo.exists (RepoStorageKeyOfArtefact.of (aCoord, VESLoader.FILE_EXT_STATUS)));
   }
 
   @Test
-  public void testSetVESDeprecatedCustomAuthor ()
+  public void testSetVESDeprecatedCustomAuthor () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo).setAuthor ("Jane Doe");
@@ -362,7 +408,7 @@ public final class PhiveUploaderTest
     _writeDummyVES (aRepo, aCoord);
     assertEquals ("Jane Doe", aPhiveUploader.getAuthor ());
 
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, null));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, null));
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     assertEquals ("Jane Doe", aStatus.getHistory ().getHistoryItem ().get (0).getAuthor ());
   }
@@ -376,11 +422,11 @@ public final class PhiveUploaderTest
                                                                              ERepoWritable.WITH_WRITE,
                                                                              ERepoDeletable.WITH_DELETE);
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
-    assertFalse (aPhiveUploader.isFailOnStatusHashMismatch ());
+    assertTrue (aPhiveUploader.isFailOnStatusHashMismatch ());
     final DVRCoordinate aCoord = _createCoord ();
     _writeDummyVES (aRepo, aCoord);
     final OffsetDateTime aFrom = OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, null));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, null));
 
     // Modify the status file without updating its hash value
     final File aStatusFile = aRepo.getRelativeFile (RepoStorageKeyOfArtefact.of (aCoord, VESLoader.FILE_EXT_STATUS));
@@ -391,23 +437,15 @@ public final class PhiveUploaderTest
 
     // Enabled: refused
     aPhiveUploader.setFailOnStatusHashMismatch (true);
-    try
-    {
-      aPhiveUploader.setVESDeprecated (aCoord, "End of life");
-      fail ();
-    }
-    catch (final IllegalStateException ex)
-    {
-      // expected
-    }
+    assertEquals (EPhiveUploadResult.STATUS_HASH_MISMATCH, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
 
-    // Default: only a warning
+    // Disabled: only a warning
     aPhiveUploader.setFailOnStatusHashMismatch (false);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
   }
 
   @Test
-  public void testSetVESDeprecatedAlreadyDeprecated ()
+  public void testSetVESDeprecatedAlreadyDeprecated () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -415,10 +453,10 @@ public final class PhiveUploaderTest
     _writeDummyVES (aRepo, aCoord);
 
     // First deprecation
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "old"));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "old"));
 
     // Second deprecation should return UNCHANGED
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.setVESDeprecated (aCoord, "newer reason"));
+    assertEquals (EPhiveUploadResult.UNCHANGED, aPhiveUploader.setVESDeprecated (aCoord, "newer reason"));
 
     // Original deprecation reason preserved
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
@@ -426,7 +464,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESDeprecatedUpdatesExistingStatus ()
+  public void testSetVESDeprecatedUpdatesExistingStatus () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -444,7 +482,7 @@ public final class PhiveUploaderTest
     aPhiveUploader.setVESValidityDate (aCoord, OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC), null);
 
     // Now deprecate - should update existing status
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
 
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     assertTrue (aStatus.isDeprecated ().booleanValue ());
@@ -453,7 +491,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESNotDeprecated ()
+  public void testSetVESNotDeprecated () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -463,13 +501,13 @@ public final class PhiveUploaderTest
     _writeDummyVES (aRepo, aReplacement);
 
     // No status yet - nothing to revert
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.setVESNotDeprecated (aCoord));
+    assertEquals (EPhiveUploadResult.UNCHANGED, aPhiveUploader.setVESNotDeprecated (aCoord));
     assertNull (aRepo.read (RepoStorageKeyOfArtefact.of (aCoord, VESLoader.FILE_EXT_STATUS)));
 
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "Superseded", aReplacement));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "Superseded", aReplacement));
 
     aPhiveUploader.setAuthor ("Jane Doe");
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESNotDeprecated (aCoord));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESNotDeprecated (aCoord));
 
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     assertFalse (aStatus.isDeprecated ().booleanValue ());
@@ -482,16 +520,16 @@ public final class PhiveUploaderTest
     assertEquals (aStatus.getStatusLastModified (), aLastItem.getChangeDateTime ());
 
     // Already reverted
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.setVESNotDeprecated (aCoord));
+    assertEquals (EPhiveUploadResult.UNCHANGED, aPhiveUploader.setVESNotDeprecated (aCoord));
     assertEquals (2, _readStatus (aRepo, aCoord).getHistory ().getHistoryItem ().size ());
 
     // Can be deprecated again
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
     assertTrue (_readStatus (aRepo, aCoord).isDeprecated ().booleanValue ());
   }
 
   @Test
-  public void testSetRequirementResolver ()
+  public void testSetRequirementResolver () throws Exception
   {
     final PhiveUploader aPhiveUploader = _createPhiveUploader (_createRepo ());
     final VesContentValidatorSPI aValidator = aPhiveUploader.getUploader ()
@@ -509,21 +547,13 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESNotDeprecatedPreconditions ()
+  public void testSetVESNotDeprecatedPreconditions () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
 
     // VES does not exist
-    try
-    {
-      aPhiveUploader.setVESNotDeprecated (_createCoord ());
-      fail ();
-    }
-    catch (final IllegalStateException ex)
-    {
-      // expected
-    }
+    assertEquals (EPhiveUploadResult.VES_NOT_FOUND, aPhiveUploader.setVESNotDeprecated (_createCoord ()));
 
     // Pseudo version
     try
@@ -540,7 +570,7 @@ public final class PhiveUploaderTest
   // -- setVESValidityDate tests --
 
   @Test
-  public void testSetVESValidityDateCreatesNewStatus ()
+  public void testSetVESValidityDateCreatesNewStatus () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -549,8 +579,8 @@ public final class PhiveUploaderTest
 
     final OffsetDateTime aFrom = OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
     final OffsetDateTime aTo = OffsetDateTime.of (2026, 12, 31, 23, 59, 59, 0, ZoneOffset.UTC);
-    final EChange eChange = aPhiveUploader.setVESValidityDate (aCoord, aFrom, aTo);
-    assertEquals (EChange.CHANGED, eChange);
+    final EPhiveUploadResult eResult = aPhiveUploader.setVESValidityDate (aCoord, aFrom, aTo);
+    assertEquals (EPhiveUploadResult.CHANGED, eResult);
 
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     assertNotNull (aStatus.getValidFrom ());
@@ -562,7 +592,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESValidityDateValidFromOnly ()
+  public void testSetVESValidityDateValidFromOnly () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -570,7 +600,7 @@ public final class PhiveUploaderTest
     _writeDummyVES (aRepo, aCoord);
 
     final OffsetDateTime aFrom = OffsetDateTime.of (2026, 6, 1, 0, 0, 0, 0, ZoneOffset.UTC);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, null));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, null));
 
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     assertNotNull (aStatus.getValidFrom ());
@@ -578,7 +608,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESValidityDateValidToOnly ()
+  public void testSetVESValidityDateValidToOnly () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -586,7 +616,7 @@ public final class PhiveUploaderTest
     _writeDummyVES (aRepo, aCoord);
 
     final OffsetDateTime aTo = OffsetDateTime.of (2026, 12, 31, 0, 0, 0, 0, ZoneOffset.UTC);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, null, aTo));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, null, aTo));
 
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     assertNull (aStatus.getValidFrom ());
@@ -594,7 +624,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESValidityDateUnchangedWhenSameDates ()
+  public void testSetVESValidityDateUnchangedWhenSameDates () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -605,14 +635,14 @@ public final class PhiveUploaderTest
     final OffsetDateTime aTo = OffsetDateTime.of (2026, 12, 31, 0, 0, 0, 0, ZoneOffset.UTC);
 
     // Set initial dates
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, aTo));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, aTo));
 
     // Set same dates again
-    assertEquals (EChange.UNCHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, aTo));
+    assertEquals (EPhiveUploadResult.UNCHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, aTo));
   }
 
   @Test
-  public void testSetVESValidityDateUpdatesExistingDates ()
+  public void testSetVESValidityDateUpdatesExistingDates () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -621,12 +651,12 @@ public final class PhiveUploaderTest
 
     final OffsetDateTime aFrom1 = OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
     final OffsetDateTime aTo1 = OffsetDateTime.of (2026, 6, 30, 0, 0, 0, 0, ZoneOffset.UTC);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom1, aTo1));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom1, aTo1));
 
     // Update with new dates
     final OffsetDateTime aFrom2 = OffsetDateTime.of (2026, 3, 1, 0, 0, 0, 0, ZoneOffset.UTC);
     final OffsetDateTime aTo2 = OffsetDateTime.of (2026, 12, 31, 0, 0, 0, 0, ZoneOffset.UTC);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom2, aTo2));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom2, aTo2));
 
     final VesStatusType aStatus = _readStatus (aRepo, aCoord);
     // Should have 2 history items
@@ -634,30 +664,14 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetStatusOfMissingVES ()
+  public void testSetStatusOfMissingVES () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
     final DVRCoordinate aCoord = _createCoord ();
 
-    try
-    {
-      aPhiveUploader.setVESDeprecated (aCoord, "old");
-      fail ();
-    }
-    catch (final IllegalStateException ex)
-    {
-      // expected
-    }
-    try
-    {
-      aPhiveUploader.setVESValidityDate (aCoord, OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC), null);
-      fail ();
-    }
-    catch (final IllegalStateException ex)
-    {
-      // expected
-    }
+    assertEquals (EPhiveUploadResult.VES_NOT_FOUND, aPhiveUploader.setVESDeprecated (aCoord, "old"));
+    assertEquals (EPhiveUploadResult.VES_NOT_FOUND, aPhiveUploader.setVESValidityDate (aCoord, OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC), null));
 
     // Nothing was written, so the version is not in the ToC
     assertFalse (aRepo.exists (RepoStorageKeyOfArtefact.of (aCoord, VESLoader.FILE_EXT_STATUS)));
@@ -665,7 +679,7 @@ public final class PhiveUploaderTest
   }
 
   @Test
-  public void testSetVESValidityDateCombinedWithExisting ()
+  public void testSetVESValidityDateCombinedWithExisting () throws Exception
   {
     final IRepoStorageWithToc aRepo = _createRepo ();
     final PhiveUploader aPhiveUploader = _createPhiveUploader (aRepo);
@@ -673,21 +687,13 @@ public final class PhiveUploaderTest
     _writeDummyVES (aRepo, aCoord);
 
     final OffsetDateTime aTo = OffsetDateTime.of (2026, 6, 30, 0, 0, 0, 0, ZoneOffset.UTC);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, null, aTo));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, null, aTo));
 
     // ValidFrom after the existing ValidTo
-    try
-    {
-      aPhiveUploader.setVESValidityDate (aCoord, OffsetDateTime.of (2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC), null);
-      fail ();
-    }
-    catch (final IllegalArgumentException ex)
-    {
-      // expected
-    }
+    assertEquals (EPhiveUploadResult.INVALID_VALIDITY_DATES, aPhiveUploader.setVESValidityDate (aCoord, OffsetDateTime.of (2026, 12, 1, 0, 0, 0, 0, ZoneOffset.UTC), null));
 
     // ValidFrom before the existing ValidTo
-    assertEquals (EChange.CHANGED,
+    assertEquals (EPhiveUploadResult.CHANGED,
                   aPhiveUploader.setVESValidityDate (aCoord,
                                                      OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC),
                                                      null));
@@ -705,7 +711,7 @@ public final class PhiveUploaderTest
     final DVRCoordinate aCoord = _createCoord ();
     _writeDummyVES (aRepo, aCoord);
     final OffsetDateTime aFrom = OffsetDateTime.of (2026, 1, 1, 0, 0, 0, 0, ZoneOffset.UTC);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, null));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESValidityDate (aCoord, aFrom, null));
 
     // Delete the hash value of the status
     final File aStatusFile = aRepo.getRelativeFile (RepoStorageKeyOfArtefact.of (aCoord, VESLoader.FILE_EXT_STATUS));
@@ -714,18 +720,10 @@ public final class PhiveUploaderTest
 
     // Enabled: refused, because the hash value cannot be verified
     aPhiveUploader.setFailOnStatusHashMismatch (true);
-    try
-    {
-      aPhiveUploader.setVESDeprecated (aCoord, "End of life");
-      fail ();
-    }
-    catch (final IllegalStateException ex)
-    {
-      // expected
-    }
+    assertEquals (EPhiveUploadResult.STATUS_HASH_MISMATCH, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
 
-    // Default: accepted
+    // Disabled: accepted
     aPhiveUploader.setFailOnStatusHashMismatch (false);
-    assertEquals (EChange.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
+    assertEquals (EPhiveUploadResult.CHANGED, aPhiveUploader.setVESDeprecated (aCoord, "End of life"));
   }
 }

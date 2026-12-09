@@ -40,6 +40,7 @@ import com.helger.diver.repo.toc.IRepoStorageWithToc;
 import com.helger.io.file.FilenameHelper;
 import com.helger.io.resource.IReadableResource;
 import com.helger.scuba.api.IScubaUploader;
+import com.helger.scuba.api.ScubaUploaderSettings;
 import com.helger.scuba.api.repo.RepoKeyAlreadyInUseException;
 import com.helger.scuba.api.repo.ScubaException;
 import com.helger.scuba.validator.UploadContentValidator;
@@ -187,7 +188,7 @@ public class ScubaUploader implements IScubaUploader
     // Opens a new stream on the in-memory content, so that the same bytes can be written afterwards
     try (final InputStream aIS = aContent.getBufferedInputStream ())
     {
-      bValid = m_aContentValidator.validateContent (sContextPath, sFileExt, aIS, aErrorList);
+      bValid = m_aContentValidator.validateContent (sContextPath, sFileExt, aIS, null, aErrorList);
     }
     if (!bValid)
       for (final var aError : aErrorList.getAllErrors ())
@@ -311,7 +312,9 @@ public class ScubaUploader implements IScubaUploader
 
   /**
    * Upload content directly with a specific file extension. Used by domain-specific uploaders
-   * (e.g., ph-scuba-phive) that marshal objects to bytes before uploading.
+   * (e.g., ph-scuba-phive) that marshal objects to bytes before uploading. Content that is not
+   * {@link RepoStorageContentByteArray} is read into memory once, so that the checked content is
+   * exactly the uploaded content, even if the content returns different bytes when read again.
    *
    * @param aCoordinate
    *        The DVR coordinate. May not be <code>null</code>.
@@ -331,7 +334,19 @@ public class ScubaUploader implements IScubaUploader
     ValueEnforcer.notNull (aCoordinate, "Coordinate");
     ValueEnforcer.notNull (aContent, "Content");
     ValueEnforcer.notEmpty (sFileExt, "FileExt");
-    _uploadResource (aCoordinate, aContent, sFileExt);
+
+    final IRepoStorageContent aRealContent;
+    if (aContent instanceof RepoStorageContentByteArray)
+      aRealContent = aContent;
+    else
+    {
+      // Read once, so that the checked content is the uploaded content
+      final byte [] aBytes = StreamHelper.getAllBytes (aContent);
+      if (aBytes == null)
+        throw new IOException ("Failed to read the content for coordinate '" + aCoordinate.getAsSingleID () + "'");
+      aRealContent = RepoStorageContentByteArray.of (aBytes);
+    }
+    _uploadResource (aCoordinate, aRealContent, sFileExt);
   }
 
   public boolean existsResource (@NonNull final DVRCoordinate aCoordinate, @NonNull final String sFileExt)

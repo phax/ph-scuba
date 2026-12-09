@@ -18,8 +18,8 @@ package com.helger.scuba.phive.upload;
 
 import java.io.IOException;
 import java.io.InputStream;
-import java.io.UncheckedIOException;
 import java.time.OffsetDateTime;
+import java.util.List;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
@@ -29,9 +29,9 @@ import org.slf4j.LoggerFactory;
 import com.helger.annotation.Nonempty;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.equals.EqualsHelper;
-import com.helger.base.state.EChange;
 import com.helger.base.string.StringHelper;
 import com.helger.base.system.ENewLineMode;
+import com.helger.base.wrapper.Wrapper;
 import com.helger.datetime.helper.PDTFactory;
 import com.helger.datetime.xml.XMLOffsetDateTime;
 import com.helger.diagnostics.error.list.ErrorList;
@@ -52,6 +52,7 @@ import com.helger.phive.ves.v10.VesStatusHistoryType;
 import com.helger.phive.ves.v10.VesStatusReplacementType;
 import com.helger.phive.ves.v10.VesStatusType;
 import com.helger.phive.ves.v10.VesType;
+import com.helger.scuba.api.repo.RepoKeyAlreadyInUseException;
 import com.helger.scuba.api.repo.ScubaException;
 import com.helger.scuba.phive.validator.VesContentValidatorSPI;
 import com.helger.scuba.upload.ScubaUploader;
@@ -67,11 +68,12 @@ public class PhiveUploader
   /** The default author name used in VES status history items. */
   public static final String AUTHOR_SYSTEM = "ph-scuba-phive";
   /**
-   * Default: only warn if the hash value of an existing VES status does not match
+   * Default: refuse to modify an existing VES status whose hash value does not match or cannot be
+   * verified. Was <code>false</code> before 2.0.0.
    *
    * @since 1.2.0
    */
-  public static final boolean DEFAULT_FAIL_ON_STATUS_HASH_MISMATCH = false;
+  public static final boolean DEFAULT_FAIL_ON_STATUS_HASH_MISMATCH = true;
 
   private static final Logger LOGGER = LoggerFactory.getLogger (PhiveUploader.class);
   private final ScubaUploader m_aUploader;
@@ -194,75 +196,75 @@ public class PhiveUploader
   }
 
   /**
+   * Upload the serialised content with the {@link ScubaUploader}.
+   *
+   * @param aCoordinate
+   *        The coordinate to upload to. May not be <code>null</code>.
+   * @param aBytes
+   *        The serialised content. May not be <code>null</code>.
+   * @param sFileExt
+   *        The file extension. May neither be <code>null</code> nor empty.
+   * @return {@link EPhiveUploadResult#CHANGED}, {@link EPhiveUploadResult#INVALID_CONTENT} or
+   *         {@link EPhiveUploadResult#ALREADY_EXISTS}. Never <code>null</code>.
+   * @throws IOException
+   *         On IO error, including a failed write
+   */
+  @NonNull
+  private EPhiveUploadResult _upload (@NonNull final DVRCoordinate aCoordinate,
+                                      final byte @NonNull [] aBytes,
+                                      @NonNull @Nonempty final String sFileExt) throws IOException
+  {
+    try
+    {
+      m_aUploader.uploadResource (aCoordinate, RepoStorageContentByteArray.of (aBytes), sFileExt);
+      return EPhiveUploadResult.CHANGED;
+    }
+    catch (final RepoKeyAlreadyInUseException ex)
+    {
+      // Already logged by the ScubaUploader
+      return EPhiveUploadResult.ALREADY_EXISTS;
+    }
+    catch (final ScubaException ex)
+    {
+      // Already logged by the ScubaUploader
+      return EPhiveUploadResult.INVALID_CONTENT;
+    }
+  }
+
+  /**
    * Upload a VES definition to the repository. The DVR coordinate is extracted from the VES object.
    *
    * @param aVes
    *        The VES to upload. May not be <code>null</code>.
-   * @return {@link EChange} depending on something changed or not
+   * @return {@link EPhiveUploadResult#CHANGED} if it was uploaded, otherwise the reason why not
+   *         ({@link EPhiveUploadResult#SERIALIZATION_FAILED},
+   *         {@link EPhiveUploadResult#INVALID_CONTENT} or
+   *         {@link EPhiveUploadResult#ALREADY_EXISTS}). Never <code>null</code>.
    * @throws IOException
-   *         On IO error
-   * @throws ScubaException
-   *         If some scuba constraints don't match
+   *         On IO error, including a failed write
    */
   @NonNull
-  public EChange addVES (@NonNull final VesType aVes) throws IOException, ScubaException
+  public EPhiveUploadResult addVES (@NonNull final VesType aVes) throws IOException
   {
     ValueEnforcer.notNull (aVes, "VES");
 
     // Serialize VES
     final ErrorList aXMLErrorList = new ErrorList ();
-    final byte [] aStatusBytes = _getUnifiedMarshaller (new VES1Marshaller ()).setCollectErrors (aXMLErrorList)
-                                                                              .getAsBytes (aVes);
-    if (aStatusBytes == null)
+    final byte [] aVesBytes = _getUnifiedMarshaller (new VES1Marshaller ()).setCollectErrors (aXMLErrorList)
+                                                                           .getAsBytes (aVes);
+    if (aVesBytes == null)
     {
       LOGGER.error ("Failed to serialize VES as XML:");
       aXMLErrorList.forEach (x -> LOGGER.error ("  " + x.getAsStringLocaleIndepdent ()));
-      return EChange.UNCHANGED;
+      return EPhiveUploadResult.SERIALIZATION_FAILED;
     }
 
     // Take VESID from the inside
-    m_aUploader.uploadResource (new DVRCoordinate (aVes.getGroupId (),
-                                                   aVes.getArtifactId (),
-                                                   DVRVersion.parseOrNull (aVes.getVersion ())),
-                                RepoStorageContentByteArray.of (aStatusBytes),
-                                VESLoader.FILE_EXT_VES);
-    return EChange.CHANGED;
-  }
-
-  /**
-   * Upload a VES status definition to the repository. The DVR coordinate is extracted from the
-   * status object.
-   *
-   * @param aVESStatus
-   *        The VES status to upload. May not be <code>null</code>.
-   * @return {@link EChange} depending on something changed or not
-   * @throws IOException
-   *         On IO error
-   * @throws ScubaException
-   *         If some scuba constraints don't match
-   */
-  @NonNull
-  public EChange addVESStatus (@NonNull final VesStatusType aVESStatus) throws IOException, ScubaException
-  {
-    ValueEnforcer.notNull (aVESStatus, "VESStatus");
-
-    // Serialize VES Status
-    final var m = _getUnifiedMarshaller (new VESStatus1Marshaller ());
-    final ErrorList aXMLErrorList = new ErrorList ();
-    final byte [] aStatusBytes = m.setCollectErrors (aXMLErrorList).getAsBytes (aVESStatus);
-    if (aStatusBytes == null)
-    {
-      LOGGER.error ("Failed to serialize uploaded status as XML:");
-      aXMLErrorList.forEach (x -> LOGGER.error ("  " + x.getAsStringLocaleIndepdent ()));
-      return EChange.UNCHANGED;
-    }
-
-    m_aUploader.uploadResource (new DVRCoordinate (aVESStatus.getGroupId (),
-                                                   aVESStatus.getArtifactId (),
-                                                   DVRVersion.parseOrNull (aVESStatus.getVersion ())),
-                                RepoStorageContentByteArray.of (aStatusBytes),
-                                VESLoader.FILE_EXT_STATUS);
-    return EChange.CHANGED;
+    return _upload (new DVRCoordinate (aVes.getGroupId (),
+                                       aVes.getArtifactId (),
+                                       DVRVersion.parseOrNull (aVes.getVersion ())),
+                    aVesBytes,
+                    VESLoader.FILE_EXT_VES);
   }
 
   /**
@@ -270,14 +272,19 @@ public class PhiveUploader
    *
    * @param aStatusKey
    *        The repository key of the status. May not be <code>null</code>.
-   * @return <code>null</code> if no status exists.
-   * @throws IllegalStateException
-   *         If the existing status cannot be read, or if its hash value was not verified as
-   *         matching and {@link #isFailOnStatusHashMismatch()} is enabled.
+   * @param aStatusHolder
+   *        Receives the existing status, or <code>null</code> if no status exists. May not be
+   *        <code>null</code>.
+   * @return <code>null</code> on success (including the case that no status exists),
+   *         {@link EPhiveUploadResult#STATUS_HASH_MISMATCH} if its hash value was not verified as
+   *         matching and {@link #isFailOnStatusHashMismatch()} is enabled, or
+   *         {@link EPhiveUploadResult#STATUS_UNREADABLE} if the existing status cannot be read.
    */
   @Nullable
-  private VesStatusType _readExistingStatus (@NonNull final RepoStorageKey aStatusKey)
+  private EPhiveUploadResult _readExistingStatus (@NonNull final RepoStorageKey aStatusKey,
+                                                  @NonNull final Wrapper <VesStatusType> aStatusHolder)
   {
+    aStatusHolder.set (null);
     final IRepoStorageReadItem aOldReadStatus = m_aUploader.getRepoStorage ().read (aStatusKey);
     if (aOldReadStatus == null)
       return null;
@@ -291,7 +298,7 @@ public class PhiveUploader
       if (m_bFailOnStatusHashMismatch)
       {
         LOGGER.error (sMsg);
-        throw new IllegalStateException (sMsg);
+        return EPhiveUploadResult.STATUS_HASH_MISMATCH;
       }
       LOGGER.warn (sMsg);
     }
@@ -305,13 +312,18 @@ public class PhiveUploader
                             eHashState.getDisplayName () +
                             ") - it may have been tampered with";
         LOGGER.error (sMsg);
-        throw new IllegalStateException (sMsg);
+        return EPhiveUploadResult.STATUS_HASH_MISMATCH;
       }
 
-    final VesStatusType ret = new VESStatus1Marshaller ().read (aOldReadStatus.getContent ().getBufferedInputStream ());
-    if (ret == null)
-      throw new IllegalStateException ("Old status could not be read!");
-    return ret;
+    final VesStatusType aStatus = new VESStatus1Marshaller ().read (aOldReadStatus.getContent ()
+                                                                                  .getBufferedInputStream ());
+    if (aStatus == null)
+    {
+      LOGGER.error ("The existing status '" + aStatusKey.getPath () + "' could not be read");
+      return EPhiveUploadResult.STATUS_UNREADABLE;
+    }
+    aStatusHolder.set (aStatus);
+    return null;
   }
 
   /**
@@ -321,17 +333,16 @@ public class PhiveUploader
    *
    * @param aVESID
    *        The VESID to check. May not be <code>null</code>.
-   * @throws IllegalStateException
-   *         If the VES does not exist.
+   * @return <code>true</code> if the VES exists, <code>false</code> if not (already logged).
    */
-  private void _checkVESExists (@NonNull final DVRCoordinate aVESID)
+  private boolean _isVESExisting (@NonNull final DVRCoordinate aVESID)
   {
     if (!m_aUploader.getRepoStorage ().exists (RepoStorageKeyOfArtefact.of (aVESID, VESLoader.FILE_EXT_VES)))
     {
-      final String sMsg = "The VESID '" + aVESID.getAsSingleID () + "' does not exist in the repository";
-      LOGGER.error (sMsg);
-      throw new IllegalStateException (sMsg);
+      LOGGER.error ("The VESID '" + aVESID.getAsSingleID () + "' does not exist in the repository");
+      return false;
     }
+    return true;
   }
 
   /**
@@ -344,12 +355,17 @@ public class PhiveUploader
    *        The repository key of the status. May not be <code>null</code>.
    * @param aStatus
    *        The status to write. May not be <code>null</code>.
-   * @throws IllegalStateException
-   *         If serializing, checking or writing failed.
+   * @return {@link EPhiveUploadResult#CHANGED} on success, otherwise
+   *         {@link EPhiveUploadResult#SERIALIZATION_FAILED},
+   *         {@link EPhiveUploadResult#INVALID_CONTENT} or {@link EPhiveUploadResult#WRITE_FAILED}.
+   *         Never <code>null</code>.
+   * @throws IOException
+   *         On IO error when checking the content
    */
-  private void _writeStatus (@NonNull final DVRCoordinate aVESID,
-                             @NonNull final RepoStorageKey aStatusKey,
-                             @NonNull final VesStatusType aStatus)
+  @NonNull
+  private EPhiveUploadResult _writeStatus (@NonNull final DVRCoordinate aVESID,
+                                           @NonNull final RepoStorageKey aStatusKey,
+                                           @NonNull final VesStatusType aStatus) throws IOException
   {
     // Serialize VES Status
     final ErrorList aXMLErrorList = new ErrorList ();
@@ -357,11 +373,9 @@ public class PhiveUploader
                                                                                     .getAsBytes (aStatus);
     if (aStatusBytes == null)
     {
-      LOGGER.error ("Failed to serialize uploaded status as XML:");
+      LOGGER.error ("Failed to serialize the status of VESID '" + aVESID.getAsSingleID () + "' as XML:");
       aXMLErrorList.forEach (x -> LOGGER.error ("  " + x.getAsStringLocaleIndepdent ()));
-      throw new IllegalStateException ("Failed to serialize the status of VESID '" +
-                                       aVESID.getAsSingleID () +
-                                       "' as XML - see log for details");
+      return EPhiveUploadResult.SERIALIZATION_FAILED;
     }
 
     // Check the content like an upload does
@@ -371,31 +385,141 @@ public class PhiveUploader
     try (final InputStream aIS = aContent.getBufferedInputStream ())
     {
       bValid = m_aUploader.getContentValidator ()
-                          .validateContent (aVESID.getAsSingleID (), VESLoader.FILE_EXT_STATUS, aIS, aErrorList);
-    }
-    catch (final IOException ex)
-    {
-      throw new UncheckedIOException (ex);
+                          .validateContent (aVESID.getAsSingleID (), VESLoader.FILE_EXT_STATUS, aIS, null, aErrorList);
     }
     if (!bValid)
     {
       for (final var aError : aErrorList.getAllErrors ())
         LOGGER.error (aError.getAsStringLocaleIndepdent ());
-      throw new IllegalStateException ("The updated status of VESID '" +
-                                       aVESID.getAsSingleID () +
-                                       "' is not valid - see log for details");
+      LOGGER.error ("The updated status of VESID '" + aVESID.getAsSingleID () + "' is not valid");
+      return EPhiveUploadResult.INVALID_CONTENT;
     }
 
     // Upload updated version. Written directly to the repository and not via the ScubaUploader, as
     // replacing the existing status is intended here, independent of the overwrite setting.
     if (m_aUploader.getRepoStorage ().write (aStatusKey, aContent).isFailure ())
     {
-      final String sMsg = "Failed to upload updated status of VESID '" +
-                          aVESID.getAsSingleID () +
-                          "' to the repository";
-      LOGGER.error (sMsg);
-      throw new IllegalStateException (sMsg);
+      LOGGER.error ("Failed to upload updated status of VESID '" + aVESID.getAsSingleID () + "' to the repository");
+      return EPhiveUploadResult.WRITE_FAILED;
     }
+    return EPhiveUploadResult.CHANGED;
+  }
+
+  /**
+   * Check if the provided VES status may be uploaded with {@link #addVESStatus(VesStatusType)},
+   * without writing anything. The VES of the status must exist in the repository. If a status
+   * exists already, it is only replaced if overwriting is enabled in the settings of the
+   * {@link ScubaUploader}. Then the existing status must pass the hash check (see
+   * {@link #isFailOnStatusHashMismatch()}), and its history must be contained unchanged at the
+   * start of the history of the new status, so that the history can only grow.
+   *
+   * @param aVESStatus
+   *        The VES status to check. May not be <code>null</code>.
+   * @return <code>null</code> if the status may be uploaded, otherwise the reason why not (e.g.
+   *         {@link EPhiveUploadResult#VES_NOT_FOUND}, {@link EPhiveUploadResult#ALREADY_EXISTS},
+   *         {@link EPhiveUploadResult#STATUS_HASH_MISMATCH} or
+   *         {@link EPhiveUploadResult#HISTORY_MODIFIED}).
+   * @since 2.0.0
+   */
+  @Nullable
+  public EPhiveUploadResult checkVESStatusUpload (@NonNull final VesStatusType aVESStatus)
+  {
+    ValueEnforcer.notNull (aVESStatus, "VESStatus");
+
+    final DVRVersion aVersion = DVRVersion.parseOrNull (aVESStatus.getVersion ());
+    if (StringHelper.isEmpty (aVESStatus.getGroupId ()) ||
+        StringHelper.isEmpty (aVESStatus.getArtifactId ()) ||
+        aVersion == null ||
+        !aVersion.isStaticVersion ())
+    {
+      LOGGER.error ("The status has no valid coordinate with a static version");
+      return EPhiveUploadResult.INVALID_CONTENT;
+    }
+    final DVRCoordinate aVESID = new DVRCoordinate (aVESStatus.getGroupId (), aVESStatus.getArtifactId (), aVersion);
+    if (!_isVESExisting (aVESID))
+      return EPhiveUploadResult.VES_NOT_FOUND;
+
+    final RepoStorageKey aStatusKey = RepoStorageKeyOfArtefact.of (aVESID, VESLoader.FILE_EXT_STATUS);
+    if (!m_aUploader.getRepoStorage ().exists (aStatusKey))
+      return null;
+
+    if (!m_aUploader.getSettings ().isAllowOverwriteExisting ())
+    {
+      LOGGER.error ("The status of VESID '" + aVESID.getAsSingleID () + "' already exists and overwrite is disabled");
+      return EPhiveUploadResult.ALREADY_EXISTS;
+    }
+
+    final Wrapper <VesStatusType> aStatusHolder = new Wrapper <> ();
+    final EPhiveUploadResult eReadError = _readExistingStatus (aStatusKey, aStatusHolder);
+    if (eReadError != null)
+      return eReadError;
+    final VesStatusType aExisting = aStatusHolder.get ();
+    if (aExisting == null)
+    {
+      // Deleted in the meantime
+      return null;
+    }
+
+    // The history may only grow
+    final List <VesStatusHistoryItemType> aOldItems = aExisting.getHistory () == null ? List.of ()
+                                                                                       : aExisting.getHistory ()
+                                                                                                  .getHistoryItem ();
+    final List <VesStatusHistoryItemType> aNewItems = aVESStatus.getHistory () == null ? List.of ()
+                                                                                       : aVESStatus.getHistory ()
+                                                                                                   .getHistoryItem ();
+    if (aNewItems.size () < aOldItems.size () || !aNewItems.subList (0, aOldItems.size ()).equals (aOldItems))
+    {
+      LOGGER.error ("The history of the new status of VESID '" +
+                    aVESID.getAsSingleID () +
+                    "' does not start with the " +
+                    aOldItems.size () +
+                    " unchanged item(s) of the history of the existing status - history items may only be added");
+      return EPhiveUploadResult.HISTORY_MODIFIED;
+    }
+    return null;
+  }
+
+  /**
+   * Upload a VES status definition to the repository. The DVR coordinate is extracted from the
+   * status object. The status is checked with {@link #checkVESStatusUpload(VesStatusType)} before:
+   * the VES must exist, and an existing status is only replaced if overwriting is enabled and the
+   * history only grows.
+   *
+   * @param aVESStatus
+   *        The VES status to upload. May not be <code>null</code>.
+   * @return {@link EPhiveUploadResult#CHANGED} if it was uploaded, otherwise the reason why not
+   *         (e.g. {@link EPhiveUploadResult#SERIALIZATION_FAILED},
+   *         {@link EPhiveUploadResult#VES_NOT_FOUND}, {@link EPhiveUploadResult#HISTORY_MODIFIED},
+   *         {@link EPhiveUploadResult#INVALID_CONTENT} or
+   *         {@link EPhiveUploadResult#ALREADY_EXISTS}). Never <code>null</code>.
+   * @throws IOException
+   *         On IO error, including a failed write
+   */
+  @NonNull
+  public EPhiveUploadResult addVESStatus (@NonNull final VesStatusType aVESStatus) throws IOException
+  {
+    ValueEnforcer.notNull (aVESStatus, "VESStatus");
+
+    // Serialize VES Status
+    final VESStatus1Marshaller aMarshaller = _getUnifiedMarshaller (new VESStatus1Marshaller ());
+    final ErrorList aXMLErrorList = new ErrorList ();
+    final byte [] aStatusBytes = aMarshaller.setCollectErrors (aXMLErrorList).getAsBytes (aVESStatus);
+    if (aStatusBytes == null)
+    {
+      LOGGER.error ("Failed to serialize uploaded status as XML:");
+      aXMLErrorList.forEach (x -> LOGGER.error ("  " + x.getAsStringLocaleIndepdent ()));
+      return EPhiveUploadResult.SERIALIZATION_FAILED;
+    }
+
+    final EPhiveUploadResult eCheckResult = checkVESStatusUpload (aVESStatus);
+    if (eCheckResult != null)
+      return eCheckResult;
+
+    return _upload (new DVRCoordinate (aVESStatus.getGroupId (),
+                                       aVESStatus.getArtifactId (),
+                                       DVRVersion.parseOrNull (aVESStatus.getVersion ())),
+                    aStatusBytes,
+                    VESLoader.FILE_EXT_STATUS);
   }
 
   /**
@@ -410,29 +534,35 @@ public class PhiveUploader
    *        Optional deprecation reason. May be <code>null</code>.
    * @param aReplacementVESID
    *        Optional replacement VESID. May be <code>null</code>.
-   * @return {@link EChange#CHANGED} if the deprecation was applied, {@link EChange#UNCHANGED} if
-   *         already deprecated.
-   * @throws IllegalStateException
-   *         If the VES does not exist, the existing status cannot be read or the modified status
-   *         cannot be checked or written.
+   * @return {@link EPhiveUploadResult#CHANGED} if the deprecation was applied,
+   *         {@link EPhiveUploadResult#UNCHANGED} if already deprecated, otherwise the reason of the
+   *         failure (e.g. {@link EPhiveUploadResult#VES_NOT_FOUND} or
+   *         {@link EPhiveUploadResult#STATUS_HASH_MISMATCH}). Never <code>null</code>.
+   * @throws IOException
+   *         On IO error
    */
   @NonNull
-  public EChange setVESDeprecated (@NonNull final DVRCoordinate aVESID,
-                                   @Nullable final String sDeprecationReason,
-                                   @Nullable final DVRCoordinate aReplacementVESID)
+  public EPhiveUploadResult setVESDeprecated (@NonNull final DVRCoordinate aVESID,
+                                              @Nullable final String sDeprecationReason,
+                                              @Nullable final DVRCoordinate aReplacementVESID) throws IOException
   {
     ValueEnforcer.notNull (aVESID, "VESID");
     ValueEnforcer.isTrue (aVESID.getVersionObj ().isStaticVersion (), "Cannot set a pseudo version as deprecated");
-    _checkVESExists (aVESID);
+    if (!_isVESExisting (aVESID))
+      return EPhiveUploadResult.VES_NOT_FOUND;
 
     final RepoStorageKey aStatusKey = RepoStorageKeyOfArtefact.of (aVESID, VESLoader.FILE_EXT_STATUS);
-    VesStatusType aStatus = _readExistingStatus (aStatusKey);
+    final Wrapper <VesStatusType> aStatusHolder = new Wrapper <> ();
+    final EPhiveUploadResult eReadError = _readExistingStatus (aStatusKey, aStatusHolder);
+    if (eReadError != null)
+      return eReadError;
+    VesStatusType aStatus = aStatusHolder.get ();
     if (aStatus != null)
     {
       if (aStatus.isDeprecated () != null && aStatus.isDeprecated ().booleanValue ())
       {
         LOGGER.warn ("VESID '" + aVESID.getAsSingleID () + "' is already deprecated");
-        return EChange.UNCHANGED;
+        return EPhiveUploadResult.UNCHANGED;
       }
     }
     else
@@ -469,9 +599,7 @@ public class PhiveUploader
     aHistoryItem.setValue ("Marked as deprecated");
     aStatus.getHistory ().addHistoryItem (aHistoryItem);
 
-    _writeStatus (aVESID, aStatusKey, aStatus);
-
-    return EChange.CHANGED;
+    return _writeStatus (aVESID, aStatusKey, aStatus);
   }
 
   /**
@@ -481,14 +609,15 @@ public class PhiveUploader
    *        The VESID to deprecate. Must be a static version. May not be <code>null</code>.
    * @param sDeprecationReason
    *        Optional deprecation reason. May be <code>null</code>.
-   * @return {@link EChange#CHANGED} if the deprecation was applied, {@link EChange#UNCHANGED} if
-   *         already deprecated.
-   * @throws IllegalStateException
-   *         If the VES does not exist, the existing status cannot be read or the modified status
-   *         cannot be checked or written.
+   * @return {@link EPhiveUploadResult#CHANGED} if the deprecation was applied,
+   *         {@link EPhiveUploadResult#UNCHANGED} if already deprecated, otherwise the reason of the
+   *         failure. Never <code>null</code>.
+   * @throws IOException
+   *         On IO error
    */
   @NonNull
-  public EChange setVESDeprecated (@NonNull final DVRCoordinate aVESID, @Nullable final String sDeprecationReason)
+  public EPhiveUploadResult setVESDeprecated (@NonNull final DVRCoordinate aVESID,
+                                              @Nullable final String sDeprecationReason) throws IOException
   {
     return setVESDeprecated (aVESID, sDeprecationReason, (DVRCoordinate) null);
   }
@@ -501,27 +630,34 @@ public class PhiveUploader
    * @param aVESID
    *        The VESID whose deprecation is reverted. Must be a static version. May not be
    *        <code>null</code>.
-   * @return {@link EChange#CHANGED} if the deprecation was reverted, {@link EChange#UNCHANGED} if
-   *         the VES is not deprecated (including the case that no status exists).
-   * @throws IllegalStateException
-   *         If the VES does not exist, the existing status cannot be read or the modified status
-   *         cannot be checked or written.
+   * @return {@link EPhiveUploadResult#CHANGED} if the deprecation was reverted,
+   *         {@link EPhiveUploadResult#UNCHANGED} if the VES is not deprecated (including the case
+   *         that no status exists), otherwise the reason of the failure (e.g.
+   *         {@link EPhiveUploadResult#VES_NOT_FOUND} or
+   *         {@link EPhiveUploadResult#STATUS_HASH_MISMATCH}). Never <code>null</code>.
+   * @throws IOException
+   *         On IO error
    * @since 1.2.0
    */
   @NonNull
-  public EChange setVESNotDeprecated (@NonNull final DVRCoordinate aVESID)
+  public EPhiveUploadResult setVESNotDeprecated (@NonNull final DVRCoordinate aVESID) throws IOException
   {
     ValueEnforcer.notNull (aVESID, "VESID");
     ValueEnforcer.isTrue (aVESID.getVersionObj ().isStaticVersion (),
                           "Cannot revert the deprecation of a pseudo version");
-    _checkVESExists (aVESID);
+    if (!_isVESExisting (aVESID))
+      return EPhiveUploadResult.VES_NOT_FOUND;
 
     final RepoStorageKey aStatusKey = RepoStorageKeyOfArtefact.of (aVESID, VESLoader.FILE_EXT_STATUS);
-    final VesStatusType aStatus = _readExistingStatus (aStatusKey);
+    final Wrapper <VesStatusType> aStatusHolder = new Wrapper <> ();
+    final EPhiveUploadResult eReadError = _readExistingStatus (aStatusKey, aStatusHolder);
+    if (eReadError != null)
+      return eReadError;
+    final VesStatusType aStatus = aStatusHolder.get ();
     if (aStatus == null || aStatus.isDeprecated () == null || !aStatus.isDeprecated ().booleanValue ())
     {
       LOGGER.warn ("VESID '" + aVESID.getAsSingleID () + "' is not deprecated");
-      return EChange.UNCHANGED;
+      return EPhiveUploadResult.UNCHANGED;
     }
 
     // Same timestamp for the status and the history item
@@ -541,9 +677,7 @@ public class PhiveUploader
     aHistoryItem.setValue ("Deprecation reverted");
     aStatus.getHistory ().addHistoryItem (aHistoryItem);
 
-    _writeStatus (aVESID, aStatusKey, aStatus);
-
-    return EChange.CHANGED;
+    return _writeStatus (aVESID, aStatusKey, aStatus);
   }
 
   @Nullable
@@ -567,18 +701,19 @@ public class PhiveUploader
    * @param aValidTo
    *        The validity end date. May be <code>null</code> but at least one of validFrom/validTo
    *        must be set.
-   * @return {@link EChange#CHANGED} if the dates were updated, {@link EChange#UNCHANGED} if
-   *         unchanged.
-   * @throws IllegalArgumentException
-   *         If the resulting validFrom is after the resulting validTo.
-   * @throws IllegalStateException
-   *         If the VES does not exist, the existing status cannot be read or the modified status
-   *         cannot be checked or written.
+   * @return {@link EPhiveUploadResult#CHANGED} if the dates were updated,
+   *         {@link EPhiveUploadResult#UNCHANGED} if unchanged,
+   *         {@link EPhiveUploadResult#INVALID_VALIDITY_DATES} if the resulting validFrom would be
+   *         after the resulting validTo, otherwise the reason of the failure (e.g.
+   *         {@link EPhiveUploadResult#VES_NOT_FOUND} or
+   *         {@link EPhiveUploadResult#STATUS_HASH_MISMATCH}). Never <code>null</code>.
+   * @throws IOException
+   *         On IO error
    */
   @NonNull
-  public EChange setVESValidityDate (@NonNull final DVRCoordinate aVESID,
-                                     @Nullable final OffsetDateTime aValidFrom,
-                                     @Nullable final OffsetDateTime aValidTo)
+  public EPhiveUploadResult setVESValidityDate (@NonNull final DVRCoordinate aVESID,
+                                                @Nullable final OffsetDateTime aValidFrom,
+                                                @Nullable final OffsetDateTime aValidTo) throws IOException
   {
     ValueEnforcer.notNull (aVESID, "VESID");
     ValueEnforcer.isTrue (aVESID.getVersionObj ().isStaticVersion (),
@@ -586,10 +721,15 @@ public class PhiveUploader
     ValueEnforcer.isTrue (aValidFrom != null || aValidTo != null, "ValidFrom or ValidTo must be set");
     if (aValidFrom != null && aValidTo != null)
       ValueEnforcer.isTrue (aValidFrom.compareTo (aValidTo) <= 0, "ValidFrom must not be after ValidTo");
-    _checkVESExists (aVESID);
+    if (!_isVESExisting (aVESID))
+      return EPhiveUploadResult.VES_NOT_FOUND;
 
     final RepoStorageKey aStatusKey = RepoStorageKeyOfArtefact.of (aVESID, VESLoader.FILE_EXT_STATUS);
-    VesStatusType aStatus = _readExistingStatus (aStatusKey);
+    final Wrapper <VesStatusType> aStatusHolder = new Wrapper <> ();
+    final EPhiveUploadResult eReadError = _readExistingStatus (aStatusKey, aStatusHolder);
+    if (eReadError != null)
+      return eReadError;
+    VesStatusType aStatus = aStatusHolder.get ();
     if (aStatus != null)
     {
       final boolean bSameValidFrom = EqualsHelper.equals (aValidFrom, _toODT (aStatus.getValidFrom ()));
@@ -597,18 +737,22 @@ public class PhiveUploader
       if (bSameValidFrom && bSameValidTo)
       {
         LOGGER.warn ("VESID '" + aVESID.getAsSingleID () + "' already has the provided validity dates");
-        return EChange.UNCHANGED;
+        return EPhiveUploadResult.UNCHANGED;
       }
 
       // Check the combination with the existing date
       final OffsetDateTime aRealValidFrom = aValidFrom != null ? aValidFrom : _toODT (aStatus.getValidFrom ());
       final OffsetDateTime aRealValidTo = aValidTo != null ? aValidTo : _toODT (aStatus.getValidTo ());
-      if (aRealValidFrom != null && aRealValidTo != null)
-        ValueEnforcer.isTrue (aRealValidFrom.compareTo (aRealValidTo) <= 0,
-                              () -> "The resulting ValidFrom " +
-                                    aRealValidFrom +
-                                    " must not be after the resulting ValidTo " +
-                                    aRealValidTo);
+      if (aRealValidFrom != null && aRealValidTo != null && aRealValidFrom.compareTo (aRealValidTo) > 0)
+      {
+        LOGGER.error ("The resulting ValidFrom " +
+                      aRealValidFrom +
+                      " of VESID '" +
+                      aVESID.getAsSingleID () +
+                      "' must not be after the resulting ValidTo " +
+                      aRealValidTo);
+        return EPhiveUploadResult.INVALID_VALIDITY_DATES;
+      }
     }
     else
     {
@@ -637,8 +781,6 @@ public class PhiveUploader
     aHistoryItem.setValue ("Updated validity dates");
     aStatus.getHistory ().addHistoryItem (aHistoryItem);
 
-    _writeStatus (aVESID, aStatusKey, aStatus);
-
-    return EChange.CHANGED;
+    return _writeStatus (aVESID, aStatusKey, aStatus);
   }
 }

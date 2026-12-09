@@ -26,7 +26,6 @@ import com.helger.annotation.Nonempty;
 import com.helger.annotation.style.IsSPIInterface;
 import com.helger.collection.commons.ICommonsSet;
 import com.helger.diagnostics.error.list.ErrorList;
-import com.helger.diver.repo.toc.IRepoStorageWithToc;
 
 /**
  * SPI interface for content validation based on file extension. Implementations are discovered via
@@ -48,53 +47,23 @@ public interface IUploadContentValidatorSPI
   ICommonsSet <String> getSupportedFileExtensions ();
 
   /**
-   * Initialize this validator with the repository storage. Called once after SPI discovery.
+   * Initialize this validator. Called once after SPI discovery, before any content is validated.
+   * Validators that need the repository storage, the registry for recursive validation or the
+   * settings of the uploader take them from the context.
    *
-   * @param aRepo
-   *        The repository storage to use for resolution checks. May not be <code>null</code>.
+   * @param aContext
+   *        The initialization context. May not be <code>null</code>.
+   * @since 2.0.0
    */
-  default void initRepoStorage (@NonNull final IRepoStorageWithToc aRepo)
+  default void init (@NonNull final IUploadContentValidatorInitContext aContext)
   {
-    // Default: do nothing. Override if validation needs repository access.
+    // Default: do nothing. Override if validation needs the context.
   }
-
-  /**
-   * Initialize this validator with the content validator registry. Called once after SPI discovery.
-   * Validators that need to recursively validate nested content (e.g., files inside a ZIP) should
-   * store this reference and use it for recursive dispatch.
-   *
-   * @param aRegistry
-   *        The content validator registry for recursive validation. May not be <code>null</code>.
-   */
-  default void initContentValidatorRegistry (@NonNull final IUploadContentValidatorRegistry aRegistry)
-  {
-    // Default: do nothing. Override if recursive validation is needed.
-  }
-
-  /**
-   * Validate the content of a file with the given extension.
-   *
-   * @param sFileExt
-   *        The file extension including the leading dot in lower case (e.g., ".xsd"). Never
-   *        <code>null</code>.
-   * @param aIS
-   *        The input stream to read the content from. Will be closed by the caller. Never
-   *        <code>null</code>.
-   * @param aErrorList
-   *        The error list to collect all validation errors into. Never <code>null</code>.
-   * @return {@code true} if the content is valid for this file type, {@code false} otherwise.
-   * @throws IOException
-   *         On IO error
-   */
-  boolean isValidContent (@NonNull String sFileExt,
-                          @NonNull InputStream aIS,
-                          @NonNull ErrorList aErrorList) throws IOException;
 
   /**
    * Validate the content of a file with the given extension that may be located in a container,
    * e.g. a ZIP archive. Validators that need the other entries of the container (e.g. to resolve
-   * the includes of an XSD) override this method. The default implementation ignores the container
-   * and calls {@link #isValidContent(String, InputStream, ErrorList)}.
+   * the includes of an XSD) use the container, all others ignore it.
    *
    * @param sFileExt
    *        The file extension including the leading dot in lower case (e.g., ".xsd"). Never
@@ -110,13 +79,10 @@ public interface IUploadContentValidatorSPI
    * @return {@code true} if the content is valid for this file type, {@code false} otherwise.
    * @throws IOException
    *         On IO error
-   * @since 2.0.0
+   * @since 2.0.0 with the container parameter
    */
-  default boolean isValidContent (@NonNull final String sFileExt,
-                                  @NonNull final InputStream aIS,
-                                  @Nullable final IUploadContainerContext aContainer,
-                                  @NonNull final ErrorList aErrorList) throws IOException
-  {
-    return isValidContent (sFileExt, aIS, aErrorList);
-  }
+  boolean isValidContent (@NonNull String sFileExt,
+                          @NonNull InputStream aIS,
+                          @Nullable IUploadContainerContext aContainer,
+                          @NonNull ErrorList aErrorList) throws IOException;
 }

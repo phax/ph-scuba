@@ -17,26 +17,32 @@
 package com.helger.scuba.upload;
 
 import static org.junit.Assert.assertArrayEquals;
+import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.concurrent.atomic.AtomicInteger;
 
 import org.jspecify.annotations.NonNull;
 import org.junit.Test;
 
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.io.stream.StreamHelper;
 import com.helger.diver.api.coord.DVRCoordinate;
 import com.helger.diver.api.version.DVRVersion;
 import com.helger.diver.repo.ERepoDeletable;
 import com.helger.diver.repo.ERepoWritable;
+import com.helger.diver.repo.IRepoStorageContent;
 import com.helger.diver.repo.RepoStorageContentByteArray;
 import com.helger.diver.repo.RepoStorageKeyOfArtefact;
 import com.helger.diver.repo.impl.RepoStorageInMemory;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
 import com.helger.io.resource.inmemory.ReadableResourceByteArray;
+import com.helger.scuba.api.ScubaUploaderSettings;
 import com.helger.scuba.api.repo.RepoKeyAlreadyInUseException;
 import com.helger.scuba.api.repo.ScubaException;
 
@@ -239,5 +245,44 @@ public final class ScubaUploaderTest
     final ScubaUploaderSettings aSettings = new ScubaUploaderSettings ().setAllowUploadWithUnknownExtension (true);
     final ScubaUploader aUploaderPermissive = new ScubaUploader (_createRepo (), aSettings);
     assertTrue (aUploaderPermissive.getSettings ().isAllowUploadWithUnknownExtension ());
+  }
+
+  @Test
+  public void testUploadResourceReadsContentOnce () throws Exception
+  {
+    final ScubaUploader aUploader = new ScubaUploader (_createRepo ());
+    final DVRCoordinate aCoord = new DVRCoordinate ("com.test", "artifact", DVRVersion.parseOrNull ("1.0"));
+    final byte [] aValid = ("<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>" +
+                            "<xs:element name='dummy' type='xs:string' />" +
+                            "</xs:schema>").getBytes (StandardCharsets.UTF_8);
+    final byte [] aOther = "not checked".getBytes (StandardCharsets.UTF_8);
+
+    // Returns the valid XSD on the first read only
+    final AtomicInteger aReadCount = new AtomicInteger (0);
+    final IRepoStorageContent aContent = new IRepoStorageContent ()
+    {
+      public long getLength ()
+      {
+        return aValid.length;
+      }
+
+      public InputStream getInputStream ()
+      {
+        return new NonBlockingByteArrayInputStream (aReadCount.getAndIncrement () == 0 ? aValid : aOther);
+      }
+
+      public boolean isReadMultiple ()
+      {
+        return true;
+      }
+    };
+    aUploader.uploadResource (aCoord, aContent, ".xsd");
+    assertEquals (1, aReadCount.get ());
+
+    // The stored content is the checked content
+    assertArrayEquals (aValid,
+                       StreamHelper.getAllBytes (aUploader.getRepoStorage ()
+                                                          .read (RepoStorageKeyOfArtefact.of (aCoord, ".xsd"))
+                                                          .getContent ()));
   }
 }

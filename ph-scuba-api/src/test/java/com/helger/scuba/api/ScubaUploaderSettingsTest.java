@@ -14,7 +14,7 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.helger.scuba.upload;
+package com.helger.scuba.api;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -42,6 +42,7 @@ public final class ScubaUploaderSettingsTest
     assertNull (aSettings.getZipWalkerSettings ());
     assertTrue (aSettings.isSkipZipMacOsFolder ());
     assertFalse (aSettings.isCompileXsd ());
+    assertEquals (ScubaUploaderSettings.DEFAULT_MAX_CONTENT_BYTES, aSettings.getMaxContentBytes ());
   }
 
   @Test
@@ -60,7 +61,8 @@ public final class ScubaUploaderSettingsTest
                                                                       .setAllowOverwriteExisting (true)
                                                                       .setZipWalkerSettings (new ZipWalkerSettings ().setMaxEntryCount (5))
                                                                       .setSkipZipMacOsFolder (false)
-                                                                      .setCompileXsd (true);
+                                                                      .setCompileXsd (true)
+                                                                      .setMaxContentBytes (100);
     final ScubaUploaderSettings aTarget = new ScubaUploaderSettings ();
     aTarget.assignFrom (aSource);
     assertEquals (aSource, aTarget);
@@ -89,5 +91,12 @@ public final class ScubaUploaderSettingsTest
     assertNotEquals (aSettings, new ScubaUploaderSettings ());
     assertNotEquals (new ScubaUploaderSettings ().setCompileXsd (true), new ScubaUploaderSettings ());
     assertNotEquals (new ScubaUploaderSettings ().setSkipZipMacOsFolder (false), new ScubaUploaderSettings ());
+    assertNotEquals (new ScubaUploaderSettings ().setMaxContentBytes (100), new ScubaUploaderSettings ());
+  }
+
+  @Test (expected = IllegalArgumentException.class)
+  public void testMaxContentBytesMustBePositive ()
+  {
+    new ScubaUploaderSettings ().setMaxContentBytes (0);
   }
 }

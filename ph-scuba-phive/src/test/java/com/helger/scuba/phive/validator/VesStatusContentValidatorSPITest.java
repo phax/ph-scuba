@@ -28,7 +28,11 @@ import com.helger.diagnostics.error.list.ErrorList;
 import com.helger.diver.repo.ERepoDeletable;
 import com.helger.diver.repo.ERepoWritable;
 import com.helger.diver.repo.impl.RepoStorageInMemory;
+import com.helger.diver.repo.toc.IRepoStorageWithToc;
 import com.helger.phive.ves.engine.load.VESLoader;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.UploadContentValidatorInitContext;
+import com.helger.scuba.validator.UploadContentValidator;
 
 /**
  * Test class for {@link VesStatusContentValidatorSPI}.
@@ -38,17 +42,21 @@ import com.helger.phive.ves.engine.load.VESLoader;
 public final class VesStatusContentValidatorSPITest
 {
   @NonNull
-  private static VesStatusContentValidatorSPI _createValidator ()
+  private static VesStatusContentValidatorSPI _createValidator (@NonNull final IRepoStorageWithToc aRepo)
   {
     final VesStatusContentValidatorSPI ret = new VesStatusContentValidatorSPI ();
-    ret.initRepoStorage (RepoStorageInMemory.createDefault ("test",
-                                                            ERepoWritable.WITH_WRITE,
-                                                            ERepoDeletable.WITH_DELETE));
+    ret.init (new UploadContentValidatorInitContext (aRepo, new UploadContentValidator (aRepo), new ScubaUploaderSettings ()));
     return ret;
   }
 
+  @NonNull
+  private static VesStatusContentValidatorSPI _createValidator ()
+  {
+    return _createValidator (RepoStorageInMemory.createDefault ("test", ERepoWritable.WITH_WRITE, ERepoDeletable.WITH_DELETE));
+  }
+
   @Test
-  public void testSupportedExtensions ()
+  public void testSupportedExtensions () throws Exception
   {
     final VesStatusContentValidatorSPI aValidator = _createValidator ();
     assertNotNull (aValidator.getSupportedFileExtensions ());
@@ -56,18 +64,18 @@ public final class VesStatusContentValidatorSPITest
   }
 
   @Test
-  public void testInvalidContent ()
+  public void testInvalidContent () throws Exception
   {
     final VesStatusContentValidatorSPI aValidator = _createValidator ();
     final ErrorList aErrors = new ErrorList ();
     assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_STATUS,
-                                            StringInputStream.utf8 ("not valid xml"),
+                                            StringInputStream.utf8 ("not valid xml"), null,
                                             aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 
   @Test
-  public void testInvalidReplacementVersion ()
+  public void testInvalidReplacementVersion () throws Exception
   {
     final VesStatusContentValidatorSPI aValidator = _createValidator ();
     for (final String sVersion : new String [] { "latest", "latest-release", "" })
@@ -82,13 +90,13 @@ public final class VesStatusContentValidatorSPITest
       final ErrorList aErrors = new ErrorList ();
       // Must not throw an exception
       assertFalse (sVersion,
-                   aValidator.isValidContent (VESLoader.FILE_EXT_STATUS, StringInputStream.utf8 (sStatus), aErrors));
+                   aValidator.isValidContent (VESLoader.FILE_EXT_STATUS, StringInputStream.utf8 (sStatus), null, aErrors));
       assertFalse (sVersion, aErrors.isEmpty ());
     }
   }
 
   @Test
-  public void testDeprecationReasonWithoutFlag ()
+  public void testDeprecationReasonWithoutFlag () throws Exception
   {
     // VES Status with deprecation reason but without deprecated=true
     final String sStatus = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -98,7 +106,7 @@ public final class VesStatusContentValidatorSPITest
                            "</VesStatus>";
     final VesStatusContentValidatorSPI aValidator = _createValidator ();
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_STATUS, StringInputStream.utf8 (sStatus), aErrors));
+    assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_STATUS, StringInputStream.utf8 (sStatus), null, aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 }

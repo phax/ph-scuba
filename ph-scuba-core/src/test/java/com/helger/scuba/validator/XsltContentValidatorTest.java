@@ -36,7 +36,7 @@ public final class XsltContentValidatorTest
   private static final XsltContentValidator VALIDATOR = new XsltContentValidator ();
 
   @Test
-  public void testValidXslt ()
+  public void testValidXslt () throws Exception
   {
     final String sXslt = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                          "<xsl:stylesheet version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'>\n" +
@@ -44,49 +44,49 @@ public final class XsltContentValidatorTest
                          "</xsl:stylesheet>";
     final ErrorList aErrors = new ErrorList ();
     assertTrue (VALIDATOR.isValidContent (".xslt",
-                                          new NonBlockingByteArrayInputStream (sXslt.getBytes (StandardCharsets.UTF_8)),
+                                          new NonBlockingByteArrayInputStream (sXslt.getBytes (StandardCharsets.UTF_8)), null,
                                           aErrors));
     assertTrue (aErrors.isEmpty ());
   }
 
   @Test
-  public void testTransformRootElement ()
+  public void testTransformRootElement () throws Exception
   {
     // Synonym of stylesheet
     final String sXslt = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                          "<xsl:transform version='1.0' xmlns:xsl='http://www.w3.org/1999/XSL/Transform'/>";
     final ErrorList aErrors = new ErrorList ();
     assertTrue (VALIDATOR.isValidContent (".xsl",
-                                          new NonBlockingByteArrayInputStream (sXslt.getBytes (StandardCharsets.UTF_8)),
+                                          new NonBlockingByteArrayInputStream (sXslt.getBytes (StandardCharsets.UTF_8)), null,
                                           aErrors));
     assertTrue (aErrors.isEmpty ());
   }
 
   @Test
-  public void testSupportedExtensions ()
+  public void testSupportedExtensions () throws Exception
   {
     assertTrue (VALIDATOR.getSupportedFileExtensions ().contains (".xslt"));
     assertTrue (VALIDATOR.getSupportedFileExtensions ().contains (".xsl"));
   }
 
   @Test
-  public void testWrongRootElement ()
+  public void testWrongRootElement () throws Exception
   {
     final String sXml = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<template xmlns='http://www.w3.org/1999/XSL/Transform'/>";
     final ErrorList aErrors = new ErrorList ();
     assertFalse (VALIDATOR.isValidContent (".xslt",
-                                           new NonBlockingByteArrayInputStream (sXml.getBytes (StandardCharsets.UTF_8)),
+                                           new NonBlockingByteArrayInputStream (sXml.getBytes (StandardCharsets.UTF_8)), null,
                                            aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 
   @Test
-  public void testInvalidXml ()
+  public void testInvalidXml () throws Exception
   {
     final ErrorList aErrors = new ErrorList ();
     assertFalse (VALIDATOR.isValidContent (".xslt",
-                                           new NonBlockingByteArrayInputStream ("not xml".getBytes (StandardCharsets.UTF_8)),
+                                           new NonBlockingByteArrayInputStream ("not xml".getBytes (StandardCharsets.UTF_8)), null,
                                            aErrors));
     assertFalse (aErrors.isEmpty ());
   }

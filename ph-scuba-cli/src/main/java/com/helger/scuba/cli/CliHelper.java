@@ -18,7 +18,6 @@ package com.helger.scuba.cli;
 
 import java.io.File;
 import java.io.IOException;
-import java.io.InputStream;
 import java.nio.file.Files;
 import java.security.MessageDigest;
 import java.util.Locale;
@@ -173,48 +172,56 @@ final class CliHelper
   }
 
   /**
-   * Calculate the SHA-256 hash value of a file.
+   * Read the complete input file. The commands read it only once and use these bytes for the hash
+   * value, the content check and the upload, so that the file cannot be replaced in between.
    *
    * @param aFile
    *        The file to read. May not be <code>null</code>.
-   * @return The lower case hex encoded hash value. Never <code>null</code>.
+   * @return The content of the file. Never <code>null</code>.
    * @throws IOException
    *         If reading the file fails
    */
-  @NonNull
-  static String getSha256Hex (@NonNull final File aFile) throws IOException
+  static byte @NonNull [] readInputFile (@NonNull final File aFile) throws IOException
   {
-    final MessageDigest aMD = EMessageDigestAlgorithm.SHA_256.createMessageDigest ();
-    try (final InputStream aIS = Files.newInputStream (aFile.toPath ()))
-    {
-      final byte [] aBuffer = new byte [16 * 1024];
-      int nRead;
-      while ((nRead = aIS.read (aBuffer)) > 0)
-        aMD.update (aBuffer, 0, nRead);
-    }
-    return StringHex.getHexEncoded (aMD.digest ());
+    return Files.readAllBytes (aFile.toPath ());
   }
 
   /**
-   * Calculate the SHA-256 hash value of the input file, log it and compare it with the expected
-   * value. This makes sure that the uploaded file is the one that was reviewed.
+   * Calculate the SHA-256 hash value of the provided content.
+   *
+   * @param aContent
+   *        The content. May not be <code>null</code>.
+   * @return The lower case hex encoded hash value. Never <code>null</code>.
+   */
+  @NonNull
+  static String getSha256Hex (final byte @NonNull [] aContent)
+  {
+    final MessageDigest aMD = EMessageDigestAlgorithm.SHA_256.createMessageDigest ();
+    return StringHex.getHexEncoded (aMD.digest (aContent));
+  }
+
+  /**
+   * Calculate the SHA-256 hash value of the input file content, log it and compare it with the
+   * expected value. This makes sure that the uploaded file is the one that was reviewed.
    *
    * @param aLog
    *        The log handler to use. May not be <code>null</code>.
    * @param aFile
-   *        The input file. May not be <code>null</code>.
+   *        The input file, for the messages. May not be <code>null</code>.
+   * @param aContent
+   *        The content of the input file, as read by {@link #readInputFile(File)}. May not be
+   *        <code>null</code>.
    * @param sExpectedSha256
    *        The expected hex encoded SHA-256 hash value. May be <code>null</code> to only log the
    *        hash value.
    * @return <code>true</code> if no hash value was expected or if it matches.
-   * @throws IOException
-   *         If reading the file fails
    */
   static boolean checkSha256 (@NonNull final ILogHandler aLog,
                               @NonNull final File aFile,
-                              @Nullable final String sExpectedSha256) throws IOException
+                              final byte @NonNull [] aContent,
+                              @Nullable final String sExpectedSha256)
   {
-    final String sSha256 = getSha256Hex (aFile);
+    final String sSha256 = getSha256Hex (aContent);
     if (sExpectedSha256 == null)
     {
       aLog.info ("The SHA-256 hash value of '" + aFile.getPath () + "' is " + sSha256);

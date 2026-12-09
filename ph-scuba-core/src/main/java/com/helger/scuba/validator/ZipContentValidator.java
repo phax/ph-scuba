@@ -30,13 +30,16 @@ import com.helger.annotation.Nonempty;
 import com.helger.annotation.concurrent.GuardedBy;
 import com.helger.annotation.style.IsSPIImplementation;
 import com.helger.annotation.style.ReturnsMutableCopy;
+import com.helger.base.CGlobal;
 import com.helger.base.concurrent.SimpleReadWriteLock;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.io.stream.StreamHelper;
 import com.helger.base.state.EContinue;
+import com.helger.collection.commons.CommonsArrayList;
 import com.helger.collection.commons.CommonsHashMap;
 import com.helger.collection.commons.CommonsHashSet;
+import com.helger.collection.commons.ICommonsList;
 import com.helger.collection.commons.ICommonsMap;
 import com.helger.collection.commons.ICommonsSet;
 import com.helger.diagnostics.error.SingleError;
@@ -46,7 +49,9 @@ import com.helger.io.zip.IZipWalkerCallback;
 import com.helger.io.zip.ZipWalkResult;
 import com.helger.io.zip.ZipWalker;
 import com.helger.io.zip.ZipWalkerSettings;
+import com.helger.scuba.api.ScubaUploaderSettings;
 import com.helger.scuba.api.spi.IUploadContainerContext;
+import com.helger.scuba.api.spi.IUploadContentValidatorInitContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorRegistry;
 import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
 
@@ -82,12 +87,20 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
    *
    * @since 2.0.0
    */
-  public static final boolean DEFAULT_SKIP_MACOS_FOLDER = true;
+  public static final boolean DEFAULT_SKIP_MACOS_FOLDER = ScubaUploaderSettings.DEFAULT_SKIP_ZIP_MACOS_FOLDER;
+  /**
+   * The default maximum total uncompressed size of a ZIP archive in bytes, including nested
+   * archives: 100 MiB. This is lower than the default of {@link ZipWalkerSettings}, because the
+   * content of an archive is kept in memory while it is checked.
+   *
+   * @since 2.0.0
+   */
+  public static final long DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES = 100L * CGlobal.BYTES_PER_MEGABYTE;
 
   private static final Logger LOGGER = LoggerFactory.getLogger (ZipContentValidator.class);
   private static final SimpleReadWriteLock RW_LOCK = new SimpleReadWriteLock ();
   @GuardedBy ("RW_LOCK")
-  private static ZipWalkerSettings s_aSettings = new ZipWalkerSettings ();
+  private static ZipWalkerSettings s_aSettings = new ZipWalkerSettings ().setMaxTotalUncompressedBytes (DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES);
 
   private IUploadContentValidatorRegistry m_aRegistry;
   private ZipWalkerSettings m_aZipWalkerSettings;
@@ -101,13 +114,20 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
 
   /**
    * Keeps track of the nested archives of one walk, so that the path of an entry can be split into
-   * the path of its archive and the path inside that archive.
+   * the path of its archive and the path inside that archive. The {@link ZipWalker} walks depth
+   * first, so only the nested archives that are currently open need to be known. It also detects
+   * paths that are not unique: duplicate entries and entries whose path collides with the path of an
+   * entry of a nested archive (e.g. the entry <code>a.zip/b.xsd</code> next to the nested archive
+   * <code>a.zip</code> that contains <code>b.xsd</code>).
    */
   private static final class ArchiveTracker
   {
     private final boolean m_bSkipMacOsFolder;
-    // The paths of all nested archives, each with a trailing slash
-    private final ICommonsSet <String> m_aArchivePrefixes = new CommonsHashSet <> ();
+    // The paths of the currently open nested archives, each with a trailing slash, outermost first
+    private final ICommonsList <String> m_aOpenArchivePrefixes = new CommonsArrayList <> ();
+    // The paths of all file entries so far
+    private final ICommonsSet <String> m_aAllPaths = new CommonsHashSet <> ();
+    private String m_sConflictPath;
 
     ArchiveTracker (final boolean bSkipMacOsFolder)
     {
@@ -123,11 +143,40 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
     @NonNull
     String getArchivePrefix (@NonNull final String sPath)
     {
-      String ret = "";
-      for (final String sPrefix : m_aArchivePrefixes)
-        if (sPrefix.length () > ret.length () && sPath.startsWith (sPrefix))
-          ret = sPrefix;
-      return ret;
+      // Close the nested archives the entry is not part of. Each archive is closed only once, so
+      // the effort is limited by the nesting depth.
+      while (m_aOpenArchivePrefixes.isNotEmpty () && !sPath.startsWith (m_aOpenArchivePrefixes.getLastOrNull ()))
+        m_aOpenArchivePrefixes.removeLastOrNull ();
+      return m_aOpenArchivePrefixes.isEmpty () ? "" : m_aOpenArchivePrefixes.getLastOrNull ();
+    }
+
+    /**
+     * Check an entry passed to {@link IZipWalkerCallback#onEntry(String, ZipEntry, int, InputStream)}.
+     *
+     * @param sPath
+     *        The full path of the entry. May not be <code>null</code>.
+     * @param nDepth
+     *        The nesting depth of the entry as provided by the walker.
+     * @return <code>true</code> if no path conflict was found so far, <code>false</code> otherwise
+     *         (see {@link #getConflictPath()}).
+     */
+    boolean checkEntry (@NonNull final String sPath, final int nDepth)
+    {
+      getArchivePrefix (sPath);
+      // If the path matches more open archives than its real depth, it collides with the path of a
+      // nested archive entry
+      if (m_aOpenArchivePrefixes.size () != nDepth && m_sConflictPath == null)
+        m_sConflictPath = sPath;
+      return m_sConflictPath == null;
+    }
+
+    /**
+     * @return The first path that is not unique or <code>null</code> if there is none.
+     */
+    @Nullable
+    String getConflictPath ()
+    {
+      return m_sConflictPath;
     }
 
     /**
@@ -143,10 +192,14 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
 
     boolean isNestedArchive (@NonNull final String sPath)
     {
+      // Called by the walker for every file entry, before onEntry
+      if (!m_aAllPaths.add (sPath) && m_sConflictPath == null)
+        m_sConflictPath = sPath;
+
       // A skipped entry is never descended into, because it is no real archive
       if (isSkipped (sPath) || !FILE_EXT_ZIP.equals (_getFileExt (sPath)))
         return false;
-      m_aArchivePrefixes.add (sPath + "/");
+      m_aOpenArchivePrefixes.add (sPath + "/");
       return true;
     }
   }
@@ -197,6 +250,9 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
                                     final int nDepth,
                                     @NonNull final InputStream aEntryIS) throws IOException
           {
+            // A conflict is reported by the validation walk
+            if (!aTracker.checkEntry (sPath, nDepth))
+              return EContinue.BREAK;
             if (!aTracker.isSkipped (sPath))
             {
               final byte [] aBytes = StreamHelper.getAllBytes (aEntryIS);
@@ -259,7 +315,8 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   /**
    * @return A copy of the global limits applied when checking ZIP archives, for all instances
    *         without own limits. Never <code>null</code>. Defaults to the defaults of
-   *         {@link ZipWalkerSettings}.
+   *         {@link ZipWalkerSettings}, except for the maximum total uncompressed size, which is
+   *         {@value #DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES} bytes.
    * @since 1.2.0
    */
   @NonNull
@@ -341,9 +398,14 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
   }
 
   @Override
-  public void initContentValidatorRegistry (@NonNull final IUploadContentValidatorRegistry aRegistry)
+  public void init (@NonNull final IUploadContentValidatorInitContext aContext)
   {
-    m_aRegistry = aRegistry;
+    m_aRegistry = aContext.getRegistry ();
+    final ScubaUploaderSettings aSettings = aContext.getSettings ();
+    final ZipWalkerSettings aZipWalkerSettings = aSettings.getZipWalkerSettings ();
+    if (aZipWalkerSettings != null)
+      setZipWalkerSettings (aZipWalkerSettings);
+    setSkipMacOsFolder (aSettings.isSkipZipMacOsFolder ());
   }
 
   @Nullable
@@ -368,6 +430,7 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
 
   public boolean isValidContent (@NonNull final String sFileExt,
                                  @NonNull final InputStream aIS,
+                                 @Nullable final IUploadContainerContext aContainer,
                                  @NonNull final ErrorList aErrorList) throws IOException
   {
     // Snapshot of the settings, so that the walk and the error texts use the same limits
@@ -398,6 +461,10 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
                                 final int nDepth,
                                 @NonNull final InputStream aEntryIS) throws IOException
       {
+        // A path conflict stops the walk - it is reported afterwards
+        if (!aTracker.checkEntry (sPath, nDepth))
+          return EContinue.BREAK;
+
         if (aTracker.isSkipped (sPath))
         {
           // The walker still reads the entry, so the limits apply to it
@@ -441,6 +508,18 @@ public final class ZipContentValidator implements IUploadContentValidatorSPI
                                                                                sErrorText)
                                  .linkedException (aResult.getException ())
                                  .build ());
+
+    // Like phive, paths must be unique, so that every reference to an entry is unambiguous
+    final String sConflictPath = aTracker.getConflictPath ();
+    if (sConflictPath != null)
+    {
+      aErrorList.add (SingleError.builderError ()
+                                 .errorText ("zip:" +
+                                             sConflictPath +
+                                             ": The path of the ZIP entry is not unique - it is contained more than once, or it collides with an entry of a nested ZIP archive")
+                                 .build ());
+      return false;
+    }
     return aResult.isSuccess ();
   }
 }

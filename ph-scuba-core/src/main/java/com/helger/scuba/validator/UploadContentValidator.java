@@ -33,11 +33,12 @@ import com.helger.diagnostics.error.IError;
 import com.helger.diagnostics.error.SingleError;
 import com.helger.diagnostics.error.list.ErrorList;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
-import com.helger.io.zip.ZipWalkerSettings;
+import com.helger.scuba.api.ScubaUploaderSettings;
 import com.helger.scuba.api.spi.IUploadContainerContext;
+import com.helger.scuba.api.spi.IUploadContentValidatorInitContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorRegistry;
 import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
-import com.helger.scuba.upload.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.UploadContentValidatorInitContext;
 
 /**
  * Central content validation dispatcher. Loads all {@link IUploadContentValidatorSPI}
@@ -72,28 +73,6 @@ public class UploadContentValidator implements IUploadContentValidatorRegistry
   }
 
   /**
-   * Pass the content check related settings to the built-in validators that were loaded.
-   *
-   * @param aSettings
-   *        The settings to apply. May not be <code>null</code>.
-   */
-  private void _applySettings (@NonNull final ScubaUploaderSettings aSettings)
-  {
-    final ZipContentValidator aZipValidator = getValidatorOfClass (ZipContentValidator.class);
-    if (aZipValidator != null)
-    {
-      final ZipWalkerSettings aZipWalkerSettings = aSettings.getZipWalkerSettings ();
-      if (aZipWalkerSettings != null)
-        aZipValidator.setZipWalkerSettings (aZipWalkerSettings);
-      aZipValidator.setSkipMacOsFolder (aSettings.isSkipZipMacOsFolder ());
-    }
-
-    final XsdContentValidator aXsdValidator = getValidatorOfClass (XsdContentValidator.class);
-    if (aXsdValidator != null)
-      aXsdValidator.setCompileSchema (aSettings.isCompileXsd ());
-  }
-
-  /**
    * Constructor with the default settings. Loads all {@link IUploadContentValidatorSPI}
    * implementations via {@link ServiceLoader} and initializes them with the provided repository
    * storage.
@@ -108,10 +87,11 @@ public class UploadContentValidator implements IUploadContentValidatorRegistry
 
   /**
    * Constructor. Loads all {@link IUploadContentValidatorSPI} implementations via
-   * {@link ServiceLoader}, initializes them with the provided repository storage and passes the
-   * content check related settings (ZIP limits, handling of the macOS folder in ZIP archives, XSD
-   * compilation) to the built-in validators. The validator instances belong to this object, so the
-   * settings do not affect other instances.
+   * {@link ServiceLoader} and initializes them with an {@link IUploadContentValidatorInitContext}
+   * that contains the provided repository storage, this registry and a copy of the provided
+   * settings. Each validator reads the settings relevant to it (e.g. ZIP limits, handling of the
+   * macOS folder in ZIP archives, XSD compilation). The validator instances belong to this object,
+   * so the settings do not affect other instances.
    *
    * @param aRepo
    *        The repository storage. May not be <code>null</code>.
@@ -124,6 +104,10 @@ public class UploadContentValidator implements IUploadContentValidatorRegistry
   {
     ValueEnforcer.notNull (aRepo, "Repo");
     ValueEnforcer.notNull (aSettings, "Settings");
+
+    final IUploadContentValidatorInitContext aInitContext = new UploadContentValidatorInitContext (aRepo,
+                                                                                                  this,
+                                                                                                  aSettings);
 
     // Load all SPI validators
     m_aValidators = new CommonsArrayList <> ();
@@ -142,15 +126,13 @@ public class UploadContentValidator implements IUploadContentValidatorRegistry
                        aExisting.getClass ().getName () +
                        "' was loaded before for it");
       }
-      aValidator.initRepoStorage (aRepo);
-      aValidator.initContentValidatorRegistry (this);
+      aValidator.init (aInitContext);
       m_aValidators.add (aValidator);
       LOGGER.info ("Loaded upload content validator '" +
                    aValidator.getClass ().getName () +
                    "' for extensions " +
                    aValidator.getSupportedFileExtensions ());
     }
-    _applySettings (aSettings);
   }
 
   public boolean hasValidatorForExtension (@NonNull final String sFileExt)
@@ -180,15 +162,6 @@ public class UploadContentValidator implements IUploadContentValidatorRegistry
     return null;
   }
 
-  public boolean validateContent (@NonNull final String sContextPath,
-                                  @NonNull final String sFileExt,
-                                  @NonNull final InputStream aIS,
-                                  @NonNull final ErrorList aErrorList) throws IOException
-  {
-    return validateContent (sContextPath, sFileExt, aIS, null, aErrorList);
-  }
-
-  @Override
   public boolean validateContent (@NonNull final String sContextPath,
                                   @NonNull final String sFileExt,
                                   @NonNull final InputStream aIS,

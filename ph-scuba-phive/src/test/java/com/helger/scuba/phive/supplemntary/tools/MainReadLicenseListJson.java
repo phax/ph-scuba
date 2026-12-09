@@ -33,7 +33,7 @@ import com.helger.xml.microdom.serialize.MicroWriter;
 
 /**
  * Tool to download the SPDX license list from GitHub and convert it to the internal XML format used
- * by {@link com.helger.scuba.phive.codelists.SPDXHelper}.
+ * by {@link com.helger.scuba.phive.codelists.SpdxHelper}.
  *
  * @author Philip Helger
  */

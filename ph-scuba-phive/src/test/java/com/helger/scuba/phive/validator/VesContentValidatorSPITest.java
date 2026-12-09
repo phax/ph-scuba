@@ -43,6 +43,9 @@ import com.helger.phive.ves.engine.load.IVESRequirementResolver;
 import com.helger.phive.ves.engine.load.VESLoader;
 import com.helger.phive.xml.schematron.ValidationExecutorSchematronBuilder;
 import com.helger.phive.xml.source.IValidationSourceXML;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.UploadContentValidatorInitContext;
+import com.helger.scuba.validator.UploadContentValidator;
 
 /**
  * Test class for {@link VesContentValidatorSPI}.
@@ -52,17 +55,21 @@ import com.helger.phive.xml.source.IValidationSourceXML;
 public final class VesContentValidatorSPITest
 {
   @NonNull
-  private static VesContentValidatorSPI _createValidator ()
+  private static VesContentValidatorSPI _createValidator (@NonNull final IRepoStorageWithToc aRepo)
   {
     final VesContentValidatorSPI ret = new VesContentValidatorSPI ();
-    ret.initRepoStorage (RepoStorageInMemory.createDefault ("test",
-                                                            ERepoWritable.WITH_WRITE,
-                                                            ERepoDeletable.WITH_DELETE));
+    ret.init (new UploadContentValidatorInitContext (aRepo, new UploadContentValidator (aRepo), new ScubaUploaderSettings ()));
     return ret;
   }
 
+  @NonNull
+  private static VesContentValidatorSPI _createValidator ()
+  {
+    return _createValidator (RepoStorageInMemory.createDefault ("test", ERepoWritable.WITH_WRITE, ERepoDeletable.WITH_DELETE));
+  }
+
   @Test
-  public void testSupportedExtensions ()
+  public void testSupportedExtensions () throws Exception
   {
     final VesContentValidatorSPI aValidator = _createValidator ();
     assertNotNull (aValidator.getSupportedFileExtensions ());
@@ -70,16 +77,16 @@ public final class VesContentValidatorSPITest
   }
 
   @Test
-  public void testInvalidContent ()
+  public void testInvalidContent () throws Exception
   {
     final VesContentValidatorSPI aValidator = _createValidator ();
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_VES, StringInputStream.utf8 ("not valid xml"), aErrors));
+    assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_VES, StringInputStream.utf8 ("not valid xml"), null, aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 
   @Test
-  public void testRequirementResolver ()
+  public void testRequirementResolver () throws Exception
   {
     final DVRCoordinate aBuiltinVESID = DVRCoordinate.parseOrNull ("com.helger.phive.builtin:sch:1.0");
     final IValidationExecutorSet <IValidationSourceXML> aBuiltinVES = ValidationExecutorSet.create (aBuiltinVESID,
@@ -97,14 +104,13 @@ public final class VesContentValidatorSPITest
     assertTrue (aRepo.write (RepoStorageKeyOfArtefact.of (DVRCoordinate.parseOrNull ("com.helger.scuba.test:own-sch:1.0"),
                                                           ".sch"), RepoStorageContentByteArray.of (aSch)).isSuccess ());
 
-    final VesContentValidatorSPI aValidator = new VesContentValidatorSPI ();
-    aValidator.initRepoStorage (aRepo);
+    final VesContentValidatorSPI aValidator = _createValidator (aRepo);
     assertNull (aValidator.getRequirementResolver ());
 
     // Default: the requirement is refused
     ErrorList aErrors = new ErrorList ();
     assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_VES,
-                                            new ClassPathResource ("ves/requirement-resolver/requires-builtin.ves").getInputStream (),
+                                            new ClassPathResource ("ves/requirement-resolver/requires-builtin.ves").getInputStream (), null,
                                             aErrors));
     assertFalse (aErrors.isEmpty ());
 
@@ -112,7 +118,7 @@ public final class VesContentValidatorSPITest
     aValidator.setRequirementResolver ((aRequiredVES, aErrorList) -> null);
     aErrors = new ErrorList ();
     assertFalse (aValidator.isValidContent (VESLoader.FILE_EXT_VES,
-                                            new ClassPathResource ("ves/requirement-resolver/requires-builtin.ves").getInputStream (),
+                                            new ClassPathResource ("ves/requirement-resolver/requires-builtin.ves").getInputStream (), null,
                                             aErrors));
 
     // A resolver that knows the requirement
@@ -124,7 +130,7 @@ public final class VesContentValidatorSPITest
     aErrors = new ErrorList ();
     assertTrue (aErrors.toString (),
                 aValidator.isValidContent (VESLoader.FILE_EXT_VES,
-                                           new ClassPathResource ("ves/requirement-resolver/requires-builtin.ves").getInputStream (),
+                                           new ClassPathResource ("ves/requirement-resolver/requires-builtin.ves").getInputStream (), null,
                                            aErrors));
   }
 }

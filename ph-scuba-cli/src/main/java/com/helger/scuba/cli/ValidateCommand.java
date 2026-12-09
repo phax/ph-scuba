@@ -29,7 +29,7 @@ import com.helger.diver.repo.ERepoWritable;
 import com.helger.diver.repo.config.ConfiguredRepoStorage;
 import com.helger.diver.repo.impl.RepoStorageInMemory;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
-import com.helger.scuba.upload.ScubaUploaderSettings;
+import com.helger.scuba.api.ScubaUploaderSettings;
 import com.helger.scuba.validator.UploadContentValidator;
 
 import picocli.CommandLine.Command;
@@ -122,7 +122,7 @@ public final class ValidateCommand implements Callable <Integer>
         final boolean bValid;
         try (final InputStream aIS = Files.newInputStream (aFile.toPath ()))
         {
-          bValid = aValidator.validateContent ("", sFileExt, aIS, aErrorList);
+          bValid = aValidator.validateContent ("", sFileExt, aIS, null, aErrorList);
         }
         CliHelper.logErrors (aLog, aErrorList);
         if (bValid)

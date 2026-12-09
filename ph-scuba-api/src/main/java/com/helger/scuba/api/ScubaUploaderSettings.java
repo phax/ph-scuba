@@ -14,23 +14,24 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
-package com.helger.scuba.upload;
+package com.helger.scuba.api;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import com.helger.annotation.concurrent.NotThreadSafe;
 import com.helger.annotation.style.ReturnsMutableCopy;
+import com.helger.base.CGlobal;
 import com.helger.base.enforce.ValueEnforcer;
 import com.helger.base.equals.EqualsHelper;
 import com.helger.base.hashcode.HashCodeGenerator;
 import com.helger.base.tostring.ToStringGenerator;
 import com.helger.io.zip.ZipWalkerSettings;
-import com.helger.scuba.validator.ZipContentValidator;
 
 /**
- * Settings for the {@link ScubaUploader}. This class acts as both the settings container and the
- * builder (mutable, chainable setters).
+ * Settings for an {@link IScubaUploader} and its content validators. This class acts as both the
+ * settings container and the builder (mutable, chainable setters). The content validators get them
+ * via {@link com.helger.scuba.api.spi.IUploadContentValidatorInitContext#getSettings()}.
  *
  * @author Philip Helger
  */
@@ -46,19 +47,27 @@ public class ScubaUploaderSettings
    *
    * @since 2.0.0
    */
-  public static final boolean DEFAULT_SKIP_ZIP_MACOS_FOLDER = ZipContentValidator.DEFAULT_SKIP_MACOS_FOLDER;
+  public static final boolean DEFAULT_SKIP_ZIP_MACOS_FOLDER = true;
   /**
    * Default: do not compile XSDs, only check them for well-formedness and the root element
    *
    * @since 2.0.0
    */
   public static final boolean DEFAULT_COMPILE_XSD = false;
+  /**
+   * Default maximum size of a single content that is checked, e.g. an XSD or an entry of a ZIP
+   * archive: 20 MiB
+   *
+   * @since 2.0.0
+   */
+  public static final long DEFAULT_MAX_CONTENT_BYTES = 20L * CGlobal.BYTES_PER_MEGABYTE;
 
   private boolean m_bAllowUploadWithUnknownExtension = DEFAULT_ALLOW_UPLOAD_WITH_UNKNOWN_EXTENSION;
   private boolean m_bAllowOverwriteExisting = DEFAULT_ALLOW_OVERWRITE_EXISTING;
   private ZipWalkerSettings m_aZipWalkerSettings;
   private boolean m_bSkipZipMacOsFolder = DEFAULT_SKIP_ZIP_MACOS_FOLDER;
   private boolean m_bCompileXsd = DEFAULT_COMPILE_XSD;
+  private long m_nMaxContentBytes = DEFAULT_MAX_CONTENT_BYTES;
 
   /**
    * Default constructor with all default settings.
@@ -122,7 +131,7 @@ public class ScubaUploaderSettings
    * Get the limits applied when checking ZIP archives.
    *
    * @return A copy of the limits of this uploader or <code>null</code> if the global limits of
-   *         {@link ZipContentValidator#getSettings()} apply. Default is <code>null</code>.
+   *         {@code ZipContentValidator.getSettings ()} apply. Default is <code>null</code>.
    * @since 2.0.0
    */
   @Nullable
@@ -138,7 +147,7 @@ public class ScubaUploaderSettings
    *
    * @param aZipWalkerSettings
    *        The limits to use. They are copied. May be <code>null</code> to use the global limits of
-   *        {@link ZipContentValidator#getSettings()}.
+   *        {@code ZipContentValidator.getSettings ()}.
    * @return this for chaining
    * @since 2.0.0
    */
@@ -208,6 +217,37 @@ public class ScubaUploaderSettings
   }
 
   /**
+   * Get the maximum size of a single content that is checked by a content validator, e.g. an XSD,
+   * a Schematron or an entry of a ZIP archive. ZIP archives as a whole are limited by the
+   * {@link #getZipWalkerSettings() ZIP limits} instead.
+   *
+   * @return The maximum size in bytes. Always &gt; 0. Default is {@value #DEFAULT_MAX_CONTENT_BYTES}.
+   * @since 2.0.0
+   */
+  public final long getMaxContentBytes ()
+  {
+    return m_nMaxContentBytes;
+  }
+
+  /**
+   * Set the maximum size of a single content that is checked by a content validator. Larger content
+   * is refused, so that e.g. a small ZIP archive cannot make the parser of a highly compressed entry
+   * run out of memory.
+   *
+   * @param nMaxContentBytes
+   *        The maximum size in bytes. Must be &gt; 0.
+   * @return this for chaining
+   * @since 2.0.0
+   */
+  @NonNull
+  public final ScubaUploaderSettings setMaxContentBytes (final long nMaxContentBytes)
+  {
+    ValueEnforcer.isGT0 (nMaxContentBytes, "MaxContentBytes");
+    m_nMaxContentBytes = nMaxContentBytes;
+    return this;
+  }
+
+  /**
    * Copy all settings from the provided source.
    *
    * @param aOther
@@ -221,6 +261,7 @@ public class ScubaUploaderSettings
     setZipWalkerSettings (aOther.m_aZipWalkerSettings);
     setSkipZipMacOsFolder (aOther.isSkipZipMacOsFolder ());
     setCompileXsd (aOther.isCompileXsd ());
+    setMaxContentBytes (aOther.getMaxContentBytes ());
   }
 
   /**
@@ -249,7 +290,8 @@ public class ScubaUploaderSettings
            m_bAllowOverwriteExisting == rhs.m_bAllowOverwriteExisting &&
            EqualsHelper.equals (m_aZipWalkerSettings, rhs.m_aZipWalkerSettings) &&
            m_bSkipZipMacOsFolder == rhs.m_bSkipZipMacOsFolder &&
-           m_bCompileXsd == rhs.m_bCompileXsd;
+           m_bCompileXsd == rhs.m_bCompileXsd &&
+           m_nMaxContentBytes == rhs.m_nMaxContentBytes;
   }
 
   @Override
@@ -260,6 +302,7 @@ public class ScubaUploaderSettings
                                        .append (m_aZipWalkerSettings)
                                        .append (m_bSkipZipMacOsFolder)
                                        .append (m_bCompileXsd)
+                                       .append (m_nMaxContentBytes)
                                        .getHashCode ();
   }
 
@@ -271,6 +314,7 @@ public class ScubaUploaderSettings
                                        .append ("ZipWalkerSettings", m_aZipWalkerSettings)
                                        .append ("SkipZipMacOsFolder", m_bSkipZipMacOsFolder)
                                        .append ("CompileXsd", m_bCompileXsd)
+                                       .append ("MaxContentBytes", m_nMaxContentBytes)
                                        .getToString ();
   }
 }

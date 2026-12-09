@@ -35,20 +35,20 @@ public final class SchContentValidatorTest
   private static final SchContentValidator VALIDATOR = new SchContentValidator ();
 
   @Test
-  public void testValidSchematron ()
+  public void testValidSchematron () throws Exception
   {
     final String sSch = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<schema xmlns='http://purl.oclc.org/dsdl/schematron'>\n" +
                         "  <pattern name='test'/>\n" +
                         "</schema>";
     final ErrorList aErrors = new ErrorList ();
-    final boolean bIsValid = VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), aErrors);
+    final boolean bIsValid = VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), null, aErrors);
     assertTrue (aErrors.toString (), bIsValid);
     assertTrue (aErrors.isEmpty ());
   }
 
   @Test
-  public void testInvalidSchematron ()
+  public void testInvalidSchematron () throws Exception
   {
     // Well-formed, but an assert without a test attribute
     final String sSch = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -60,12 +60,12 @@ public final class SchContentValidatorTest
                         "  </pattern>\n" +
                         "</schema>";
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), aErrors));
+    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), null, aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 
   @Test
-  public void testIncludeOnly ()
+  public void testIncludeOnly () throws Exception
   {
     // All patterns come from the included file, which is not resolved
     final String sSch = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -73,14 +73,14 @@ public final class SchContentValidatorTest
                         "  <include href='patterns.sch'/>\n" +
                         "</schema>";
     final ErrorList aErrors = new ErrorList ();
-    assertTrue (aErrors.toString (), VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), aErrors));
+    assertTrue (aErrors.toString (), VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), null, aErrors));
     assertEquals (1, aErrors.size ());
     assertTrue (aErrors.containsNoError ());
     assertTrue (aErrors.get (0).getAsStringLocaleIndepdent ().contains ("not resolved"));
   }
 
   @Test
-  public void testIncludeWithInvalidPattern ()
+  public void testIncludeWithInvalidPattern () throws Exception
   {
     // The local content is still checked
     final String sSch = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -93,24 +93,24 @@ public final class SchContentValidatorTest
                         "  </pattern>\n" +
                         "</schema>";
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), aErrors));
+    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), null, aErrors));
     assertTrue (aErrors.containsAtLeastOneError ());
   }
 
   @Test
-  public void testIncludeWithoutHref ()
+  public void testIncludeWithoutHref () throws Exception
   {
     final String sSch = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<schema xmlns='http://purl.oclc.org/dsdl/schematron'>\n" +
                         "  <include/>\n" +
                         "</schema>";
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), aErrors));
+    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), null, aErrors));
     assertTrue (aErrors.toString (), aErrors.toString ().contains ("has no 'href'"));
   }
 
   @Test
-  public void testXslIncludeAndImport ()
+  public void testXslIncludeAndImport () throws Exception
   {
     // Foreign XSLT elements are kept as they are
     final String sSch = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -124,14 +124,14 @@ public final class SchContentValidatorTest
                         "  </pattern>\n" +
                         "</schema>";
     final ErrorList aErrors = new ErrorList ();
-    assertTrue (aErrors.toString (), VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), aErrors));
+    assertTrue (aErrors.toString (), VALIDATOR.isValidContent (".sch", StringInputStream.utf8 (sSch), null, aErrors));
   }
 
   @Test
-  public void testInvalidXml ()
+  public void testInvalidXml () throws Exception
   {
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 ("not xml at all"), aErrors));
+    assertFalse (VALIDATOR.isValidContent (".sch", StringInputStream.utf8 ("not xml at all"), null, aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 }

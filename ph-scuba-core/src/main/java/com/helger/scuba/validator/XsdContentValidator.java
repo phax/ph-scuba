@@ -22,37 +22,38 @@ import java.net.URI;
 import java.net.URISyntaxException;
 
 import javax.xml.XMLConstants;
-import javax.xml.transform.dom.DOMSource;
+import javax.xml.transform.stream.StreamSource;
 import javax.xml.validation.SchemaFactory;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
-import org.w3c.dom.Document;
 import org.w3c.dom.ls.LSInput;
 import org.w3c.dom.ls.LSResourceResolver;
 import org.xml.sax.SAXException;
 
 import com.helger.annotation.style.IsSPIImplementation;
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.io.streamprovider.ByteArrayInputStreamProvider;
 import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.ICommonsSet;
 import com.helger.diagnostics.error.SingleError;
 import com.helger.diagnostics.error.list.ErrorList;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.ContentLimitHelper;
 import com.helger.scuba.api.spi.IUploadContainerContext;
+import com.helger.scuba.api.spi.IUploadContentValidatorInitContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
 import com.helger.xml.EXMLParserFeature;
 import com.helger.xml.ls.ResourceLSInput;
-import com.helger.xml.XMLHelper;
 import com.helger.xml.sax.WrappedCollectingSAXErrorHandler;
-import com.helger.xml.serialize.read.DOMReader;
-import com.helger.xml.serialize.read.DOMReaderSettings;
+import com.helger.xml.serialize.read.SAXReaderSettings;
 
 /**
  * Content validator for XML Schema files (.xsd). Checks XML well-formedness and verifies root
  * element is {@code schema} in the W3C XML Schema namespace. Like phive loads XSDs, a DOCTYPE with
  * an internal subset is allowed, but external DTDs and external entities are never loaded.
  * <p>
- * Optionally ({@link #setCompileSchema(boolean)}) the XSD is also compiled. The includes and
+ * Optionally ({@link #setCompileXsd(boolean)}) the XSD is also compiled. The includes and
  * imports are only resolved against the other entries of the same ZIP archive (see
  * {@link IUploadContainerContext}); any other reference (another repository artefact, a local file,
  * a network resource) is an error. Nothing is ever loaded from outside of the upload.
@@ -70,7 +71,7 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
    *
    * @since 2.0.0
    */
-  public static final boolean DEFAULT_COMPILE_SCHEMA = false;
+  public static final boolean DEFAULT_COMPILE_XSD = ScubaUploaderSettings.DEFAULT_COMPILE_XSD;
 
   private static final String EXPECTED_LOCAL_NAME = "schema";
   private static final String EXPECTED_NAMESPACE_URI = XMLConstants.W3C_XML_SCHEMA_NS_URI;
@@ -80,7 +81,8 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
   // The path of a top level XSD, that is not in a container
   private static final String TOP_LEVEL_PATH = "upload.xsd";
 
-  private boolean m_bCompileSchema = DEFAULT_COMPILE_SCHEMA;
+  private boolean m_bCompileXsd = DEFAULT_COMPILE_XSD;
+  private long m_nMaxContentBytes = ScubaUploaderSettings.DEFAULT_MAX_CONTENT_BYTES;
 
   @NonNull
   private static String _getSystemID (@NonNull final String sPath)
@@ -186,12 +188,12 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
 
   /**
    * @return {@code true} if the XSD is compiled, {@code false} if only well-formedness and the root
-   *         element are checked. Default is {@value #DEFAULT_COMPILE_SCHEMA}.
+   *         element are checked. Default is {@value #DEFAULT_COMPILE_XSD}.
    * @since 2.0.0
    */
-  public boolean isCompileSchema ()
+  public boolean isCompileXsd ()
   {
-    return m_bCompileSchema;
+    return m_bCompileXsd;
   }
 
   /**
@@ -202,9 +204,17 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
    *        element.
    * @since 2.0.0
    */
-  public void setCompileSchema (final boolean bCompile)
+  public void setCompileXsd (final boolean bCompile)
   {
-    m_bCompileSchema = bCompile;
+    m_bCompileXsd = bCompile;
+  }
+
+  @Override
+  public void init (@NonNull final IUploadContentValidatorInitContext aContext)
+  {
+    final ScubaUploaderSettings aSettings = aContext.getSettings ();
+    setCompileXsd (aSettings.isCompileXsd ());
+    m_nMaxContentBytes = aSettings.getMaxContentBytes ();
   }
 
   @NonNull
@@ -216,15 +226,15 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
   /**
    * Compile the XSD.
    *
-   * @param aDoc
-   *        The parsed XSD. May not be <code>null</code>.
+   * @param aBytes
+   *        The XSD. May not be <code>null</code>.
    * @param aContainer
    *        The container of the XSD for resolving includes and imports. May be <code>null</code>.
    * @param aErrorList
    *        The error list to fill. May not be <code>null</code>.
    * @return <code>true</code> if the XSD was compiled without errors.
    */
-  private static boolean _compileSchema (@NonNull final Document aDoc,
+  private static boolean _compileSchema (final byte @NonNull [] aBytes,
                                          @Nullable final IUploadContainerContext aContainer,
                                          @NonNull final ErrorList aErrorList)
   {
@@ -251,7 +261,7 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
     final String sSystemID = _getSystemID (aContainer != null ? aContainer.getEntryPath () : TOP_LEVEL_PATH);
     try
     {
-      aSF.newSchema (new DOMSource (aDoc, sSystemID));
+      aSF.newSchema (new StreamSource (new NonBlockingByteArrayInputStream (aBytes), sSystemID));
     }
     catch (final SAXException ex)
     {
@@ -268,41 +278,33 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
 
   public boolean isValidContent (@NonNull final String sFileExt,
                                  @NonNull final InputStream aIS,
-                                 @NonNull final ErrorList aErrorList)
-  {
-    return isValidContent (sFileExt, aIS, null, aErrorList);
-  }
-
-  @Override
-  public boolean isValidContent (@NonNull final String sFileExt,
-                                 @NonNull final InputStream aIS,
                                  @Nullable final IUploadContainerContext aContainer,
-                                 @NonNull final ErrorList aErrorList)
+                                 @NonNull final ErrorList aErrorList) throws IOException
   {
-    // Check well-formedness
-    final DOMReaderSettings aDRS = new DOMReaderSettings ().setErrorHandler (new WrappedCollectingSAXErrorHandler (aErrorList));
+    // Refuse oversized content before parsing it
+    final byte [] aBytes = ContentLimitHelper.readAllBytes (aIS, m_nMaxContentBytes, aErrorList);
+    if (aBytes == null)
+      return false;
+
+    // Check well-formedness - streaming, no DOM is built
+    final SAXReaderSettings aSRS = new SAXReaderSettings ();
     // Like phive loads XSDs (XMLSchemaCache.createXSDSchemaFactory): a DOCTYPE with an internal
     // subset is allowed (e.g. the xmldsig XSD of UBL 2.1), but nothing external is loaded. Secure
     // processing limits the entity expansion.
-    aDRS.setFeatureValue (EXMLParserFeature.SECURE_PROCESSING, true)
+    aSRS.setFeatureValue (EXMLParserFeature.SECURE_PROCESSING, true)
         .setFeatureValue (EXMLParserFeature.DISALLOW_DOCTYPE_DECL, false)
         .setFeatureValue (EXMLParserFeature.EXTERNAL_GENERAL_ENTITIES, false)
         .setFeatureValue (EXMLParserFeature.EXTERNAL_PARAMETER_ENTITIES, false)
         .setFeatureValue (EXMLParserFeature.LOAD_EXTERNAL_DTD, false);
-    aDRS.exceptionCallbacks ()
-        .set (ex -> aErrorList.add (SingleError.builderError ()
-                                               .errorText ("Error parsing XML")
-                                               .linkedException (ex)
-                                               .build ()));
-    final Document aDoc = DOMReader.readXMLDOM (aIS, aDRS);
-    if (aDoc == null || aDoc.getDocumentElement () == null)
+    final XmlRootElement aRoot = XmlRootElement.read (aBytes, aSRS, aErrorList);
+    if (aRoot == null)
     {
       aErrorList.add (SingleError.builderError ().errorText ("XSD is not well-formed XML").build ());
       return false;
     }
 
     // Check root element
-    final String sLocalName = XMLHelper.getLocalNameOrTagName (aDoc.getDocumentElement ());
+    final String sLocalName = aRoot.getLocalName ();
     if (!EXPECTED_LOCAL_NAME.equals (sLocalName))
     {
       aErrorList.add (SingleError.builderError ()
@@ -315,7 +317,7 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
       return false;
     }
 
-    final String sNamespaceURI = aDoc.getDocumentElement ().getNamespaceURI ();
+    final String sNamespaceURI = aRoot.getNamespaceURI ();
     if (!EXPECTED_NAMESPACE_URI.equals (sNamespaceURI))
     {
       aErrorList.add (SingleError.builderError ()
@@ -328,8 +330,8 @@ public final class XsdContentValidator implements IUploadContentValidatorSPI
       return false;
     }
 
-    if (m_bCompileSchema)
-      return _compileSchema (aDoc, aContainer, aErrorList);
+    if (m_bCompileXsd)
+      return _compileSchema (aBytes, aContainer, aErrorList);
     return true;
   }
 }

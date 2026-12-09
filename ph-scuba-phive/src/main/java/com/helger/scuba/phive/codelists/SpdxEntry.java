@@ -27,7 +27,7 @@ import com.helger.base.name.IHasName;
 import com.helger.base.tostring.ToStringGenerator;
 
 /**
- * A single license of the SPDX license list, as provided by {@link SPDXHelper#getAllSpdxEntries()}.
+ * A single license of the SPDX license list, as provided by {@link SpdxHelper#getAllSpdxEntries()}.
  *
  * @author Philip Helger
  * @since 2.0.0

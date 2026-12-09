@@ -16,14 +16,15 @@
  */
 package com.helger.scuba.cli;
 
+import java.io.IOException;
 import java.time.OffsetDateTime;
 
 import org.jspecify.annotations.NonNull;
 
 import com.helger.base.log.ILogHandler;
-import com.helger.base.state.EChange;
 import com.helger.diver.api.coord.DVRCoordinate;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
+import com.helger.scuba.phive.upload.EPhiveUploadResult;
 import com.helger.scuba.phive.upload.PhiveUploader;
 
 import picocli.CommandLine.Command;
@@ -65,10 +66,10 @@ public final class VesValidityCommand extends AbstractVesStatusCommand
   }
 
   @Override
-  protected EChange changeStatus (@NonNull final ILogHandler aLog,
-                                  @NonNull final IRepoStorageWithToc aRepo,
-                                  @NonNull final PhiveUploader aUploader,
-                                  @NonNull final DVRCoordinate aVESID)
+  protected EPhiveUploadResult changeStatus (@NonNull final ILogHandler aLog,
+                                             @NonNull final IRepoStorageWithToc aRepo,
+                                             @NonNull final PhiveUploader aUploader,
+                                             @NonNull final DVRCoordinate aVESID) throws IOException
   {
     return aUploader.setVESValidityDate (aVESID, m_aValidFrom, m_aValidTo);
   }

@@ -64,4 +64,4 @@ jobs:
 
     - name: Maven Build
       run: mvn --batch-mode --update-snapshots install
-      if: github.event_name != 'push' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || matrix.java != 17
+      if: github.event_name != 'push' || github.ref != format('refs/heads/{0}', github.event.repository.default_branch) || matrix.java != 21

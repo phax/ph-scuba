@@ -16,12 +16,14 @@
  */
 package com.helger.scuba.phive.validator;
 
+import java.io.IOException;
 import java.io.InputStream;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import com.helger.annotation.style.IsSPIImplementation;
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.string.StringHelper;
 import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.ICommonsSet;
@@ -44,8 +46,12 @@ import com.helger.phive.ves.v10.VesResourceType;
 import com.helger.phive.ves.v10.VesType;
 import com.helger.phive.ves.v10.VesXsdCatalogItemPublicType;
 import com.helger.phive.ves.v10.VesXsdCatalogItemSystemType;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.ContentLimitHelper;
+import com.helger.scuba.api.spi.IUploadContainerContext;
+import com.helger.scuba.api.spi.IUploadContentValidatorInitContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
-import com.helger.scuba.phive.codelists.SPDXHelper;
+import com.helger.scuba.phive.codelists.SpdxHelper;
 
 /**
  * Content validator for VES definition files (.ves). Validates JAXB unmarshalling, SPDX licenses,
@@ -56,12 +62,13 @@ import com.helger.scuba.phive.codelists.SPDXHelper;
 @IsSPIImplementation
 public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
 {
+  private IRepoStorageWithToc m_aRepo;
+  private long m_nMaxContentBytes = ScubaUploaderSettings.DEFAULT_MAX_CONTENT_BYTES;
+  private volatile IVESRequirementResolver m_aRequirementResolver;
+
   /** Default constructor. */
   public VesContentValidatorSPI ()
   {}
-
-  private IRepoStorageWithToc m_aRepo;
-  private volatile IVESRequirementResolver m_aRequirementResolver;
 
   @NonNull
   public ICommonsSet <String> getSupportedFileExtensions ()
@@ -70,9 +77,10 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
   }
 
   @Override
-  public void initRepoStorage (@NonNull final IRepoStorageWithToc aRepo)
+  public void init (@NonNull final IUploadContentValidatorInitContext aContext)
   {
-    m_aRepo = aRepo;
+    m_aRepo = aContext.getRepoStorage ();
+    m_nMaxContentBytes = aContext.getSettings ().getMaxContentBytes ();
   }
 
   /**
@@ -139,12 +147,18 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
 
   public boolean isValidContent (@NonNull final String sFileExt,
                                  @NonNull final InputStream aIS,
-                                 @NonNull final ErrorList aErrorList)
+                                 @Nullable final IUploadContainerContext aContainer,
+                                 @NonNull final ErrorList aErrorList) throws IOException
   {
+    // Refuse oversized content before parsing it
+    final byte [] aBytes = ContentLimitHelper.readAllBytes (aIS, m_nMaxContentBytes, aErrorList);
+    if (aBytes == null)
+      return false;
+
     final VES1Marshaller aMarshaller = new VES1Marshaller ();
     // Avoid logging - the errors are collected in the error list instead
     aMarshaller.readExceptionCallbacks ().removeAll ();
-    final VesType aVes = aMarshaller.setCollectErrors (aErrorList).read (aIS);
+    final VesType aVes = aMarshaller.setCollectErrors (aErrorList).read (new NonBlockingByteArrayInputStream (aBytes));
     if (aVes == null)
     {
       // The marshaller already added the XSD errors
@@ -161,13 +175,13 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
         final String sID = StringHelper.trim (aLicence.getSpdxid ());
         if (StringHelper.isNotEmpty (sID))
         {
-          if (!SPDXHelper.isSpdxIDValid (sID))
+          if (!SpdxHelper.isSpdxIDValid (sID))
           {
             aErrorList.add (SingleError.builderError ()
-                                       .errorText ("The license SPDX Id '" +
+                                       .errorText ("The license SPDX ID '" +
                                                    sID +
                                                    "' is not contained in SPDX list version " +
-                                                   SPDXHelper.getListVersion ())
+                                                   SpdxHelper.getListVersion ())
                                        .build ());
             return false;
           }
@@ -175,7 +189,7 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
           if (!aUniqueIDs.add (sID))
           {
             aErrorList.add (SingleError.builderError ()
-                                       .errorText ("The license SPDX ID '" + sID + "' is contained more then once")
+                                       .errorText ("The license SPDX ID '" + sID + "' is contained more than once")
                                        .build ());
             return false;
           }
@@ -189,7 +203,7 @@ public final class VesContentValidatorSPI implements IUploadContentValidatorSPI
         }
 
         // A license name may map to more than one SPDX ID
-        final ICommonsSet <String> aAllowedIDs = SPDXHelper.getAllSpdxIDsOfName (sName);
+        final ICommonsSet <String> aAllowedIDs = SpdxHelper.getAllSpdxIDsOfName (sName);
         if (aAllowedIDs != null)
         {
           // SPDX IDs are compared case-insensitively

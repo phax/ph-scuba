@@ -16,17 +16,16 @@
  */
 package com.helger.scuba.cli;
 
-import java.io.File;
 import java.io.IOException;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.helger.base.state.EChange;
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.phive.ves.engine.load.VESLoader;
 import com.helger.phive.ves.model.v1.VESStatus1Marshaller;
 import com.helger.phive.ves.v10.VesStatusType;
-import com.helger.scuba.api.repo.ScubaException;
+import com.helger.scuba.phive.upload.EPhiveUploadResult;
 import com.helger.scuba.phive.upload.PhiveUploader;
 
 import picocli.CommandLine.Command;
@@ -40,8 +39,9 @@ import picocli.CommandLine.Command;
  */
 @Command (name = "add-status",
           mixinStandardHelpOptions = true,
-          description = { "Check a VES status file and upload it. The coordinate is taken from the file.",
-                          "To change an existing status, use 'ves deprecate' or 'ves validity'." })
+          description = { "Check a VES status file and upload it. The coordinate is taken from the file. The VES must exist.",
+                          "To change an existing status, use 'ves deprecate', 'ves undeprecate' or 'ves validity'.",
+                          "With --overwrite, an existing status is only replaced if the new history starts with the unchanged existing history." })
 public final class VesAddStatusCommand extends AbstractVesUploadCommand <VesStatusType>
 {
   /** Constructor. Called by picocli. */
@@ -64,9 +64,9 @@ public final class VesAddStatusCommand extends AbstractVesUploadCommand <VesStat
 
   @Override
   @Nullable
-  protected VesStatusType readFile (@NonNull final File aFile)
+  protected VesStatusType readContent (final byte @NonNull [] aContent)
   {
-    return new VESStatus1Marshaller ().read (aFile);
+    return new VESStatus1Marshaller ().read (new NonBlockingByteArrayInputStream (aContent));
   }
 
   @Override
@@ -77,9 +77,16 @@ public final class VesAddStatusCommand extends AbstractVesUploadCommand <VesStat
   }
 
   @Override
+  @Nullable
+  protected EPhiveUploadResult checkUpload (@NonNull final PhiveUploader aUploader, @NonNull final VesStatusType aObj)
+  {
+    return aUploader.checkVESStatusUpload (aObj);
+  }
+
+  @Override
   @NonNull
-  protected EChange upload (@NonNull final PhiveUploader aUploader,
-                            @NonNull final VesStatusType aObj) throws IOException, ScubaException
+  protected EPhiveUploadResult upload (@NonNull final PhiveUploader aUploader,
+                                       @NonNull final VesStatusType aObj) throws IOException
   {
     return aUploader.addVESStatus (aObj);
   }

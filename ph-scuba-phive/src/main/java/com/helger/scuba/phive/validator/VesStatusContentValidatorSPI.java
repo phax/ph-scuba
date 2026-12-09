@@ -16,12 +16,14 @@
  */
 package com.helger.scuba.phive.validator;
 
+import java.io.IOException;
 import java.io.InputStream;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 import com.helger.annotation.style.IsSPIImplementation;
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.string.StringHelper;
 import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.ICommonsSet;
@@ -36,6 +38,10 @@ import com.helger.phive.ves.engine.load.VESLoader;
 import com.helger.phive.ves.model.v1.VESStatus1Marshaller;
 import com.helger.phive.ves.v10.VesStatusReplacementType;
 import com.helger.phive.ves.v10.VesStatusType;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.ContentLimitHelper;
+import com.helger.scuba.api.spi.IUploadContainerContext;
+import com.helger.scuba.api.spi.IUploadContentValidatorInitContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
 
 /**
@@ -47,11 +53,12 @@ import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
 @IsSPIImplementation
 public final class VesStatusContentValidatorSPI implements IUploadContentValidatorSPI
 {
+  private IRepoStorageWithToc m_aRepo;
+  private long m_nMaxContentBytes = ScubaUploaderSettings.DEFAULT_MAX_CONTENT_BYTES;
+
   /** Default constructor. */
   public VesStatusContentValidatorSPI ()
   {}
-
-  private IRepoStorageWithToc m_aRepo;
 
   @NonNull
   public ICommonsSet <String> getSupportedFileExtensions ()
@@ -60,9 +67,10 @@ public final class VesStatusContentValidatorSPI implements IUploadContentValidat
   }
 
   @Override
-  public void initRepoStorage (@NonNull final IRepoStorageWithToc aRepo)
+  public void init (@NonNull final IUploadContentValidatorInitContext aContext)
   {
-    m_aRepo = aRepo;
+    m_aRepo = aContext.getRepoStorage ();
+    m_nMaxContentBytes = aContext.getSettings ().getMaxContentBytes ();
   }
 
   /**
@@ -97,12 +105,18 @@ public final class VesStatusContentValidatorSPI implements IUploadContentValidat
 
   public boolean isValidContent (@NonNull final String sFileExt,
                                  @NonNull final InputStream aIS,
-                                 @NonNull final ErrorList aErrorList)
+                                 @Nullable final IUploadContainerContext aContainer,
+                                 @NonNull final ErrorList aErrorList) throws IOException
   {
+    // Refuse oversized content before parsing it
+    final byte [] aBytes = ContentLimitHelper.readAllBytes (aIS, m_nMaxContentBytes, aErrorList);
+    if (aBytes == null)
+      return false;
+
     final VESStatus1Marshaller aMarshaller = new VESStatus1Marshaller ();
     // Avoid logging - the errors are collected in the error list instead
     aMarshaller.readExceptionCallbacks ().removeAll ();
-    final VesStatusType aStatus = aMarshaller.setCollectErrors (aErrorList).read (aIS);
+    final VesStatusType aStatus = aMarshaller.setCollectErrors (aErrorList).read (new NonBlockingByteArrayInputStream (aBytes));
     if (aStatus == null)
     {
       // The marshaller already added the XSD errors

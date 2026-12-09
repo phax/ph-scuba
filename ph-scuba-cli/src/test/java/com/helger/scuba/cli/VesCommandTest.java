@@ -33,6 +33,7 @@ import org.junit.rules.TemporaryFolder;
 import com.helger.datetime.helper.PDTFactory;
 import com.helger.diver.api.coord.DVRCoordinate;
 import com.helger.diver.repo.IRepoStorageReadItem;
+import com.helger.diver.repo.RepoStorageKey;
 import com.helger.diver.repo.RepoStorageKeyOfArtefact;
 import com.helger.diver.repo.impl.RepoStorageLocalFileSystem;
 import com.helger.diver.repo.ERepoDeletable;
@@ -166,6 +167,25 @@ public final class VesCommandTest
     // Already exists
     aResult = CliRunner.run ("ves", "add-status", "--basedir", m_sBaseDir, aStatusFile.getAbsolutePath ());
     assertEquals (ScubaCli.EXIT_CONFLICT, aResult.exitCode ());
+
+    // Overwriting with a changed history is refused, also in a dry run
+    final VesStatusType aChanged = _readStatus (sVESID);
+    aChanged.getHistory ().getHistoryItemAtIndex (0).setAuthor ("Someone else");
+    final File aChangedFile = m_aTempFolder.newFile ("changed.status");
+    assertTrue (new VESStatus1Marshaller ().write (aChanged, aChangedFile).isSuccess ());
+    aResult = CliRunner.run ("ves",
+                             "add-status",
+                             "--basedir",
+                             m_sBaseDir,
+                             "--overwrite",
+                             "--dry-run",
+                             aChangedFile.getAbsolutePath ());
+    assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
+    assertTrue (aResult.err (), aResult.err ().contains ("HISTORY_MODIFIED"));
+    aResult = CliRunner.run ("ves", "add-status", "--basedir", m_sBaseDir, "--overwrite", aChangedFile.getAbsolutePath ());
+    assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
+    assertTrue (aResult.err (), aResult.err ().contains ("HISTORY_MODIFIED"));
+    assertEquals ("test", _readStatus (sVESID).getHistory ().getHistoryItem ().get (0).getAuthor ());
   }
 
   @Test
@@ -391,5 +411,48 @@ public final class VesCommandTest
     // Invalid group and artifact
     assertEquals (ScubaCli.EXIT_USAGE,
                   CliRunner.run ("versions", "--basedir", m_sBaseDir, "com.test:myves:1.0").exitCode ());
+  }
+
+  @Test
+  public void testStatusHashMismatch () throws Exception
+  {
+    final String sVESID = _addVes ("1.0");
+    CliResult aResult = CliRunner.run ("ves",
+                                       "validity",
+                                       "--basedir",
+                                       m_sBaseDir,
+                                       "--author",
+                                       "Jane Doe",
+                                       "--from",
+                                       "2026-01-01T00:00:00Z",
+                                       sVESID);
+    assertEquals (aResult.err (), ScubaCli.EXIT_OK, aResult.exitCode ());
+
+    // Delete the hash value of the status, so that it cannot be verified
+    final RepoStorageLocalFileSystem aRepo = new RepoStorageLocalFileSystem (new File (m_sBaseDir),
+                                                                             "test",
+                                                                             ERepoWritable.WITHOUT_WRITE,
+                                                                             ERepoDeletable.WITHOUT_DELETE);
+    final File aStatusFile = aRepo.getRelativeFile (RepoStorageKeyOfArtefact.of (DVRCoordinate.parseOrNull (sVESID),
+                                                                                  VESLoader.FILE_EXT_STATUS));
+    assertTrue (new File (aStatusFile.getPath () + RepoStorageKey.FILE_EXT_SHA256).delete ());
+
+    // Refused by default
+    aResult = CliRunner.run ("ves", "deprecate", "--basedir", m_sBaseDir, "--author", "Jane Doe", sVESID);
+    assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
+    assertTrue (aResult.err (), aResult.err ().contains ("--ignore-status-hash"));
+    assertNull (_readStatus (sVESID).isDeprecated ());
+
+    // Accepted when explicitly ignored
+    aResult = CliRunner.run ("ves",
+                             "deprecate",
+                             "--basedir",
+                             m_sBaseDir,
+                             "--author",
+                             "Jane Doe",
+                             "--ignore-status-hash",
+                             sVESID);
+    assertEquals (aResult.err (), ScubaCli.EXIT_OK, aResult.exitCode ());
+    assertTrue (_readStatus (sVESID).isDeprecated ().booleanValue ());
   }
 }

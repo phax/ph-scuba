@@ -16,21 +16,23 @@
  */
 package com.helger.scuba.validator;
 
+import java.io.IOException;
 import java.io.InputStream;
 
 import org.jspecify.annotations.NonNull;
-import org.w3c.dom.Document;
+import org.jspecify.annotations.Nullable;
 
 import com.helger.annotation.style.IsSPIImplementation;
 import com.helger.collection.commons.CommonsHashSet;
 import com.helger.collection.commons.ICommonsSet;
 import com.helger.diagnostics.error.SingleError;
 import com.helger.diagnostics.error.list.ErrorList;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.ContentLimitHelper;
+import com.helger.scuba.api.spi.IUploadContainerContext;
+import com.helger.scuba.api.spi.IUploadContentValidatorInitContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorSPI;
-import com.helger.xml.XMLHelper;
-import com.helger.xml.sax.WrappedCollectingSAXErrorHandler;
-import com.helger.xml.serialize.read.DOMReader;
-import com.helger.xml.serialize.read.DOMReaderSettings;
+import com.helger.xml.serialize.read.SAXReaderSettings;
 
 /**
  * Content validator for XSLT files (.xslt and .xsl). Checks XML well-formedness and verifies root
@@ -50,13 +52,21 @@ public final class XsltContentValidator implements IUploadContentValidatorSPI
    */
   public static final String FILE_EXT_XSL = ".xsl";
 
+  private static final String EXPECTED_LOCAL_NAME = "stylesheet";
+  private static final String EXPECTED_LOCAL_NAME_SYNONYM = "transform";
+  private static final String EXPECTED_NAMESPACE_URI = "http://www.w3.org/1999/XSL/Transform";
+
+  private long m_nMaxContentBytes = ScubaUploaderSettings.DEFAULT_MAX_CONTENT_BYTES;
+
   /** Default constructor. */
   public XsltContentValidator ()
   {}
 
-  private static final String EXPECTED_LOCAL_NAME = "stylesheet";
-  private static final String EXPECTED_LOCAL_NAME_SYNONYM = "transform";
-  private static final String EXPECTED_NAMESPACE_URI = "http://www.w3.org/1999/XSL/Transform";
+  @Override
+  public void init (@NonNull final IUploadContentValidatorInitContext aContext)
+  {
+    m_nMaxContentBytes = aContext.getSettings ().getMaxContentBytes ();
+  }
 
   @NonNull
   public ICommonsSet <String> getSupportedFileExtensions ()
@@ -66,25 +76,25 @@ public final class XsltContentValidator implements IUploadContentValidatorSPI
 
   public boolean isValidContent (@NonNull final String sFileExt,
                                  @NonNull final InputStream aIS,
-                                 @NonNull final ErrorList aErrorList)
+                                 @Nullable final IUploadContainerContext aContainer,
+                                 @NonNull final ErrorList aErrorList) throws IOException
   {
-    // Check well-formedness. Unlike for XSDs, the parser defaults stay in place, so no DOCTYPE is
-    // allowed.
-    final DOMReaderSettings aDRS = new DOMReaderSettings ().setErrorHandler (new WrappedCollectingSAXErrorHandler (aErrorList));
-    aDRS.exceptionCallbacks ()
-        .set (ex -> aErrorList.add (SingleError.builderError ()
-                                               .errorText ("Error parsing XML")
-                                               .linkedException (ex)
-                                               .build ()));
-    final Document aDoc = DOMReader.readXMLDOM (aIS, aDRS);
-    if (aDoc == null || aDoc.getDocumentElement () == null)
+    // Refuse oversized content before parsing it
+    final byte [] aBytes = ContentLimitHelper.readAllBytes (aIS, m_nMaxContentBytes, aErrorList);
+    if (aBytes == null)
+      return false;
+
+    // Check well-formedness - streaming, no DOM is built. Unlike for XSDs, the parser defaults stay
+    // in place, so no DOCTYPE is allowed.
+    final XmlRootElement aRoot = XmlRootElement.read (aBytes, new SAXReaderSettings (), aErrorList);
+    if (aRoot == null)
     {
       aErrorList.add (SingleError.builderError ().errorText ("XSLT is not well-formed XML").build ());
       return false;
     }
 
     // Check root element
-    final String sLocalName = XMLHelper.getLocalNameOrTagName (aDoc.getDocumentElement ());
+    final String sLocalName = aRoot.getLocalName ();
     if (!EXPECTED_LOCAL_NAME.equals (sLocalName) && !EXPECTED_LOCAL_NAME_SYNONYM.equals (sLocalName))
     {
       aErrorList.add (SingleError.builderError ()
@@ -99,7 +109,7 @@ public final class XsltContentValidator implements IUploadContentValidatorSPI
       return false;
     }
 
-    final String sNamespaceURI = aDoc.getDocumentElement ().getNamespaceURI ();
+    final String sNamespaceURI = aRoot.getNamespaceURI ();
     if (!EXPECTED_NAMESPACE_URI.equals (sNamespaceURI))
     {
       aErrorList.add (SingleError.builderError ()

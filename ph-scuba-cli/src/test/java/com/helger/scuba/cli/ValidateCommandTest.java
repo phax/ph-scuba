@@ -123,4 +123,15 @@ public final class ValidateCommandTest
     final CliResult aResult = CliRunner.run ("validate", "--compile-xsd", "src/test/resources/external/valid.xsd");
     assertEquals (aResult.err (), ScubaCli.EXIT_OK, aResult.exitCode ());
   }
+
+  @Test
+  public void testValidateMaxContentSize ()
+  {
+    CliResult aResult = CliRunner.run ("validate", "--max-content-size", "10", "src/test/resources/external/valid.xsd");
+    assertEquals (ScubaCli.EXIT_FAILURE, aResult.exitCode ());
+    assertTrue (aResult.err (), aResult.err ().contains ("exceeds the maximum size of 10 bytes"));
+
+    aResult = CliRunner.run ("validate", "--max-content-size", "0", "src/test/resources/external/valid.xsd");
+    assertEquals (ScubaCli.EXIT_USAGE, aResult.exitCode ());
+  }
 }

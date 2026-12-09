@@ -50,7 +50,7 @@ public final class UploadContentValidatorTest
   }
 
   @Test
-  public void testHasValidatorForExtension ()
+  public void testHasValidatorForExtension () throws Exception
   {
     final UploadContentValidator aValidator = _createValidator ();
     assertTrue (aValidator.hasValidatorForExtension (".xsd"));
@@ -75,7 +75,7 @@ public final class UploadContentValidatorTest
     final ErrorList aErrors = new ErrorList ();
     assertTrue (aValidator.validateContent ("",
                                             ".xsd",
-                                            new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)),
+                                            new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)), null,
                                             aErrors));
     assertTrue (aErrors.isEmpty ());
   }
@@ -87,7 +87,7 @@ public final class UploadContentValidatorTest
     final ErrorList aErrors = new ErrorList ();
     assertFalse (aValidator.validateContent ("my-artifact",
                                              ".xsd",
-                                             new NonBlockingByteArrayInputStream ("broken".getBytes (StandardCharsets.UTF_8)),
+                                             new NonBlockingByteArrayInputStream ("broken".getBytes (StandardCharsets.UTF_8)), null,
                                              aErrors));
     assertFalse (aErrors.isEmpty ());
     // Verify context path is in the error message
@@ -113,7 +113,7 @@ public final class UploadContentValidatorTest
     }
 
     final ErrorList aErrors = new ErrorList ();
-    assertTrue (aValidator.validateContent ("", ".zip", aBAOS.getAsInputStream (), aErrors));
+    assertTrue (aValidator.validateContent ("", ".zip", aBAOS.getAsInputStream (), null, aErrors));
     assertTrue (aErrors.isEmpty ());
   }
 
@@ -132,7 +132,7 @@ public final class UploadContentValidatorTest
     }
 
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (aValidator.validateContent ("", ".zip", aBAOS.getAsInputStream (), aErrors));
+    assertFalse (aValidator.validateContent ("", ".zip", aBAOS.getAsInputStream (), null, aErrors));
     assertFalse (aErrors.isEmpty ());
     // Error should contain the ZIP entry path context
     assertTrue (aErrors.getFirstOrNull ().getErrorText (Locale.ROOT).contains ("bad.xsd"));

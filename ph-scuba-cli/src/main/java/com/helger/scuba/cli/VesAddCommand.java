@@ -16,17 +16,16 @@
  */
 package com.helger.scuba.cli;
 
-import java.io.File;
 import java.io.IOException;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-import com.helger.base.state.EChange;
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.phive.ves.engine.load.VESLoader;
 import com.helger.phive.ves.model.v1.VES1Marshaller;
 import com.helger.phive.ves.v10.VesType;
-import com.helger.scuba.api.repo.ScubaException;
+import com.helger.scuba.phive.upload.EPhiveUploadResult;
 import com.helger.scuba.phive.upload.PhiveUploader;
 
 import picocli.CommandLine.Command;
@@ -63,9 +62,9 @@ public final class VesAddCommand extends AbstractVesUploadCommand <VesType>
 
   @Override
   @Nullable
-  protected VesType readFile (@NonNull final File aFile)
+  protected VesType readContent (final byte @NonNull [] aContent)
   {
-    return new VES1Marshaller ().read (aFile);
+    return new VES1Marshaller ().read (new NonBlockingByteArrayInputStream (aContent));
   }
 
   @Override
@@ -77,8 +76,8 @@ public final class VesAddCommand extends AbstractVesUploadCommand <VesType>
 
   @Override
   @NonNull
-  protected EChange upload (@NonNull final PhiveUploader aUploader,
-                            @NonNull final VesType aObj) throws IOException, ScubaException
+  protected EPhiveUploadResult upload (@NonNull final PhiveUploader aUploader,
+                                       @NonNull final VesType aObj) throws IOException
   {
     return aUploader.addVES (aObj);
   }

@@ -29,11 +29,11 @@ import org.junit.Test;
 import com.helger.collection.commons.ICommonsList;
 
 /**
- * Test class for {@link SPDXHelper}.
+ * Test class for {@link SpdxHelper}.
  *
  * @author Philip Helger
  */
-public final class SPDXHelperTest
+public final class SpdxHelperTest
 {
   private static void _testOnlyOneInSet (@NonNull final String s, @NonNull final Set <String> aSet)
   {
@@ -45,35 +45,35 @@ public final class SPDXHelperTest
   @Test
   public void testBasic ()
   {
-    assertTrue (SPDXHelper.isSpdxIDValid ("Apache-2.0"));
-    assertTrue (SPDXHelper.isSpdxIDValid ("apache-2.0"));
-    assertTrue (SPDXHelper.isSpdxIDValid ("APACHE-2.0"));
-    assertEquals ("Apache License 2.0", SPDXHelper.getSpdxNameOfID ("Apache-2.0"));
-    assertEquals ("Apache License 2.0", SPDXHelper.getSpdxNameOfID ("apache-2.0"));
-    assertEquals ("Apache License 2.0", SPDXHelper.getSpdxNameOfID ("APACHE-2.0"));
+    assertTrue (SpdxHelper.isSpdxIDValid ("Apache-2.0"));
+    assertTrue (SpdxHelper.isSpdxIDValid ("apache-2.0"));
+    assertTrue (SpdxHelper.isSpdxIDValid ("APACHE-2.0"));
+    assertEquals ("Apache License 2.0", SpdxHelper.getSpdxNameOfID ("Apache-2.0"));
+    assertEquals ("Apache License 2.0", SpdxHelper.getSpdxNameOfID ("apache-2.0"));
+    assertEquals ("Apache License 2.0", SpdxHelper.getSpdxNameOfID ("APACHE-2.0"));
 
-    assertTrue (SPDXHelper.isSpdxNameValid ("Apache License 2.0"));
-    assertTrue (SPDXHelper.isSpdxNameValid ("apache license 2.0"));
-    assertTrue (SPDXHelper.isSpdxNameValid ("APACHE LICENSE 2.0"));
-    _testOnlyOneInSet ("Apache-2.0", SPDXHelper.getAllSpdxIDsOfName ("Apache License 2.0"));
-    _testOnlyOneInSet ("Apache-2.0", SPDXHelper.getAllSpdxIDsOfName ("apache license 2.0"));
-    _testOnlyOneInSet ("Apache-2.0", SPDXHelper.getAllSpdxIDsOfName ("APACHE LICENSE 2.0"));
+    assertTrue (SpdxHelper.isSpdxNameValid ("Apache License 2.0"));
+    assertTrue (SpdxHelper.isSpdxNameValid ("apache license 2.0"));
+    assertTrue (SpdxHelper.isSpdxNameValid ("APACHE LICENSE 2.0"));
+    _testOnlyOneInSet ("Apache-2.0", SpdxHelper.getAllSpdxIDsOfName ("Apache License 2.0"));
+    _testOnlyOneInSet ("Apache-2.0", SpdxHelper.getAllSpdxIDsOfName ("apache license 2.0"));
+    _testOnlyOneInSet ("Apache-2.0", SpdxHelper.getAllSpdxIDsOfName ("APACHE LICENSE 2.0"));
 
     // A copy is returned
-    SPDXHelper.getAllSpdxIDsOfName ("Apache License 2.0").add ("MIT");
-    _testOnlyOneInSet ("Apache-2.0", SPDXHelper.getAllSpdxIDsOfName ("Apache License 2.0"));
+    SpdxHelper.getAllSpdxIDsOfName ("Apache License 2.0").add ("MIT");
+    _testOnlyOneInSet ("Apache-2.0", SpdxHelper.getAllSpdxIDsOfName ("Apache License 2.0"));
   }
 
   @Test
   public void testGetAllSpdxEntries ()
   {
-    final ICommonsList <SpdxEntry> aAll = SPDXHelper.getAllSpdxEntries ();
+    final ICommonsList <SpdxEntry> aAll = SpdxHelper.getAllSpdxEntries ();
     assertFalse (aAll.isEmpty ());
     assertTrue (aAll.contains (new SpdxEntry ("Apache-2.0", "Apache License 2.0")));
     for (final SpdxEntry aEntry : aAll)
     {
-      assertTrue (SPDXHelper.isSpdxIDValid (aEntry.getID ()));
-      assertEquals (aEntry.getName (), SPDXHelper.getSpdxNameOfID (aEntry.getID ()));
+      assertTrue (SpdxHelper.isSpdxIDValid (aEntry.getID ()));
+      assertEquals (aEntry.getName (), SpdxHelper.getSpdxNameOfID (aEntry.getID ()));
     }
 
     // Sorted by ID
@@ -83,6 +83,6 @@ public final class SPDXHelperTest
     // A copy is returned
     final int nSize = aAll.size ();
     aAll.clear ();
-    assertEquals (nSize, SPDXHelper.getAllSpdxEntries ().size ());
+    assertEquals (nSize, SpdxHelper.getAllSpdxEntries ().size ());
   }
 }

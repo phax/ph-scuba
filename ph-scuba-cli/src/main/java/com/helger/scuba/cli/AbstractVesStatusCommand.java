@@ -16,18 +16,20 @@
  */
 package com.helger.scuba.cli;
 
+import java.io.IOException;
 import java.util.concurrent.Callable;
 
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 
 import com.helger.base.log.ILogHandler;
-import com.helger.base.state.EChange;
 import com.helger.base.string.StringHelper;
 import com.helger.diver.api.coord.DVRCoordinate;
 import com.helger.diver.repo.RepoStorageKeyOfArtefact;
 import com.helger.diver.repo.config.ConfiguredRepoStorage;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
 import com.helger.phive.ves.engine.load.VESLoader;
+import com.helger.scuba.phive.upload.EPhiveUploadResult;
 import com.helger.scuba.phive.upload.PhiveUploader;
 import com.helger.scuba.upload.ScubaUploader;
 
@@ -71,6 +73,12 @@ abstract class AbstractVesStatusCommand implements Callable <Integer>
            description = "The author of the change, as recorded in the status history.")
   String m_sAuthor;
 
+  /** Modify a status even if its hash value does not match or cannot be verified. */
+  @Option (names = "--ignore-status-hash",
+           description = "Modify the status even if its hash value does not match its content or cannot be verified (e.g. no .sha256 file). " +
+                         "The status may have been tampered with - only use this for a repository you know to be correct.")
+  boolean m_bIgnoreStatusHash;
+
   /**
    * Check if a VES exists in the repository.
    *
@@ -104,13 +112,16 @@ abstract class AbstractVesStatusCommand implements Callable <Integer>
    *        The uploader to use. May not be <code>null</code>.
    * @param aVESID
    *        The VESID whose status is changed. May not be <code>null</code>.
-   * @return <code>null</code> if a precondition is not met (already logged), otherwise if the
-   *         status was changed or not.
+   * @return <code>null</code> if a precondition is not met (already logged), otherwise the result
+   *         of the change.
+   * @throws IOException
+   *         On IO error
    */
-  protected abstract EChange changeStatus (@NonNull ILogHandler aLog,
-                                           @NonNull IRepoStorageWithToc aRepo,
-                                           @NonNull PhiveUploader aUploader,
-                                           @NonNull DVRCoordinate aVESID);
+  @Nullable
+  protected abstract EPhiveUploadResult changeStatus (@NonNull ILogHandler aLog,
+                                                      @NonNull IRepoStorageWithToc aRepo,
+                                                      @NonNull PhiveUploader aUploader,
+                                                      @NonNull DVRCoordinate aVESID) throws IOException;
 
   /**
    * @return The text describing the change, e.g. "deprecated".
@@ -122,9 +133,12 @@ abstract class AbstractVesStatusCommand implements Callable <Integer>
    * Change the status of the VES.
    *
    * @return {@link ScubaCli#EXIT_OK} if the status was changed or already had the requested values
-   *         and {@link ScubaCli#EXIT_FAILURE} if the VES or a referenced VES does not exist.
+   *         and {@link ScubaCli#EXIT_FAILURE} if the VES or a referenced VES does not exist or the
+   *         status could not be changed (e.g. because its hash value does not match).
+   * @throws IOException
+   *         On IO error
    */
-  public final Integer call ()
+  public final Integer call () throws IOException
   {
     final ILogHandler aLog = m_aLogOptions.createLogHandler (m_aSpec, false);
 
@@ -144,12 +158,24 @@ abstract class AbstractVesStatusCommand implements Callable <Integer>
         return Integer.valueOf (ScubaCli.EXIT_FAILURE);
       }
 
-      final PhiveUploader aUploader = new PhiveUploader (new ScubaUploader (aRepo)).setAuthor (m_sAuthor.trim ());
-      final EChange eChange = changeStatus (aLog, aRepo, aUploader, aVESID);
-      if (eChange == null)
+      final PhiveUploader aUploader = new PhiveUploader (new ScubaUploader (aRepo)).setAuthor (m_sAuthor.trim ())
+                                                                                  .setFailOnStatusHashMismatch (!m_bIgnoreStatusHash);
+      final EPhiveUploadResult eResult = changeStatus (aLog, aRepo, aUploader, aVESID);
+      if (eResult == null)
         return Integer.valueOf (ScubaCli.EXIT_FAILURE);
 
-      if (eChange.isChanged ())
+      if (eResult.isFailure ())
+      {
+        aLog.error ("The status of the VES '" +
+                    aVESID.getAsSingleID () +
+                    "' was not changed: " +
+                    eResult.name () +
+                    (eResult == EPhiveUploadResult.STATUS_HASH_MISMATCH ? " - use --ignore-status-hash to change it anyway"
+                                                                        : ""));
+        return Integer.valueOf (ScubaCli.EXIT_FAILURE);
+      }
+
+      if (eResult.isChanged ())
         aLog.info ("The VES '" + aVESID.getAsSingleID () + "' was " + getChangeDescription ());
       else
         aLog.info ("The VES '" +

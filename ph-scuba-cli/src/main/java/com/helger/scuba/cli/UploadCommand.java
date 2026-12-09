@@ -23,9 +23,9 @@ import com.helger.base.log.ILogHandler;
 import com.helger.diver.api.coord.DVRCoordinate;
 import com.helger.diver.repo.config.ConfiguredRepoStorage;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
-import com.helger.io.resource.FileSystemResource;
+import com.helger.io.resource.inmemory.ReadableResourceByteArray;
+import com.helger.scuba.api.ScubaUploaderSettings;
 import com.helger.scuba.upload.ScubaUploader;
-import com.helger.scuba.upload.ScubaUploaderSettings;
 
 import picocli.CommandLine.Command;
 import picocli.CommandLine.Mixin;
@@ -121,7 +121,9 @@ public final class UploadCommand implements Callable <Integer>
                                                                      new ScubaUploaderSettings ().setAllowOverwriteExisting (m_bOverwrite)
                                                                                                  .setAllowUploadWithUnknownExtension (m_bAllowUnknownExtension));
 
-    if (!CliHelper.checkSha256 (aLog, m_aFile, m_sExpectedSha256))
+    // Read once - the hash value, the check and the upload use the same bytes
+    final byte [] aContent = CliHelper.readInputFile (m_aFile);
+    if (!CliHelper.checkSha256 (aLog, m_aFile, aContent, m_sExpectedSha256))
       return Integer.valueOf (ScubaCli.EXIT_FAILURE);
 
     try (final ConfiguredRepoStorage aConfiguredRepo = m_aRepoOptions.createRepoStorage (m_aSpec, aLog, true))
@@ -149,7 +151,9 @@ public final class UploadCommand implements Callable <Integer>
         return Integer.valueOf (ScubaCli.EXIT_CONFLICT);
       }
 
-      final FileSystemResource aPayload = new FileSystemResource (m_aFile);
+      final ReadableResourceByteArray aPayload = new ReadableResourceByteArray (aContent, false);
+      // The path is used for the file extension
+      aPayload.setPath (m_aFile.getPath ());
       if (aUploader.isValidResource (aPayload).isInvalid ())
       {
         aLog.error ("The file '" + m_aFile.getPath () + "' is not valid - nothing was uploaded");

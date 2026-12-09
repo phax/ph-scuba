@@ -19,23 +19,22 @@ package com.helger.scuba.cli;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
-import java.nio.file.Files;
 import java.util.concurrent.Callable;
 
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
+import com.helger.base.io.nonblocking.NonBlockingByteArrayInputStream;
 import com.helger.base.log.ILogHandler;
-import com.helger.base.state.EChange;
 import com.helger.diagnostics.error.list.ErrorList;
 import com.helger.diver.api.coord.DVRCoordinate;
 import com.helger.diver.api.version.DVRVersion;
 import com.helger.diver.repo.config.ConfiguredRepoStorage;
 import com.helger.diver.repo.toc.IRepoStorageWithToc;
-import com.helger.scuba.api.repo.ScubaException;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.phive.upload.EPhiveUploadResult;
 import com.helger.scuba.phive.upload.PhiveUploader;
 import com.helger.scuba.upload.ScubaUploader;
-import com.helger.scuba.upload.ScubaUploaderSettings;
 
 import picocli.CommandLine.Mixin;
 import picocli.CommandLine.Model.CommandSpec;
@@ -98,14 +97,14 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
   protected abstract String getArtefactName ();
 
   /**
-   * Read the file.
+   * Read the file content.
    *
-   * @param aFile
-   *        The file to read. May not be <code>null</code>.
-   * @return <code>null</code> if the file cannot be read.
+   * @param aContent
+   *        The content of the file. May not be <code>null</code>.
+   * @return <code>null</code> if the content cannot be read.
    */
   @Nullable
-  protected abstract JAXBTYPE readFile (@NonNull File aFile);
+  protected abstract JAXBTYPE readContent (byte @NonNull [] aContent);
 
   /**
    * @param aObj
@@ -123,15 +122,46 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
    *        The uploader to use. May not be <code>null</code>.
    * @param aObj
    *        The read file content. May not be <code>null</code>.
-   * @return {@link EChange#CHANGED} if it was uploaded.
+   * @return {@link EPhiveUploadResult#CHANGED} if it was uploaded, otherwise the reason why not.
+   *         Never <code>null</code>.
    * @throws IOException
    *         On IO error
-   * @throws ScubaException
-   *         If some scuba constraints don't match
    */
   @NonNull
-  protected abstract EChange upload (@NonNull PhiveUploader aUploader,
-                                     @NonNull JAXBTYPE aObj) throws IOException, ScubaException;
+  protected abstract EPhiveUploadResult upload (@NonNull PhiveUploader aUploader,
+                                                @NonNull JAXBTYPE aObj) throws IOException;
+
+  /**
+   * Check if the file content may be uploaded, without writing anything. Called before the upload,
+   * also in dry run mode.
+   *
+   * @param aUploader
+   *        The uploader to use. May not be <code>null</code>.
+   * @param aObj
+   *        The read file content. May not be <code>null</code>.
+   * @return <code>null</code> if it may be uploaded, otherwise the reason why not. The default
+   *         implementation returns <code>null</code>.
+   */
+  @Nullable
+  protected EPhiveUploadResult checkUpload (@NonNull final PhiveUploader aUploader, @NonNull final JAXBTYPE aObj)
+  {
+    return null;
+  }
+
+  @NonNull
+  private Integer _onFailure (@NonNull final ILogHandler aLog,
+                              @NonNull final DVRCoordinate aCoordinate,
+                              @NonNull final EPhiveUploadResult eResult)
+  {
+    aLog.error ("The " +
+                getArtefactName () +
+                " '" +
+                aCoordinate.getAsSingleID () +
+                "' could not be uploaded: " +
+                eResult.name ());
+    return Integer.valueOf (eResult == EPhiveUploadResult.ALREADY_EXISTS ? ScubaCli.EXIT_CONFLICT
+                                                                          : ScubaCli.EXIT_FAILURE);
+  }
 
   /**
    * Check the file and upload it.
@@ -147,10 +177,12 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
     final ILogHandler aLog = m_aLogOptions.createLogHandler (m_aSpec, false);
     CliHelper.checkInputFile (m_aSpec, m_aFile);
 
-    if (!CliHelper.checkSha256 (aLog, m_aFile, m_sExpectedSha256))
+    // Read once - the hash value, the check and the read object use the same bytes
+    final byte [] aContent = CliHelper.readInputFile (m_aFile);
+    if (!CliHelper.checkSha256 (aLog, m_aFile, aContent, m_sExpectedSha256))
       return Integer.valueOf (ScubaCli.EXIT_FAILURE);
 
-    final JAXBTYPE aObj = readFile (m_aFile);
+    final JAXBTYPE aObj = readContent (aContent);
     if (aObj == null)
     {
       aLog.error ("The file '" + m_aFile.getPath () + "' cannot be read as " + getArtefactName ());
@@ -189,10 +221,10 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
       // Check the file as it is, also in dry run mode
       final ErrorList aErrorList = new ErrorList ();
       final boolean bValid;
-      try (final InputStream aIS = Files.newInputStream (m_aFile.toPath ()))
+      try (final InputStream aIS = new NonBlockingByteArrayInputStream (aContent))
       {
         bValid = aUploader.getContentValidator ()
-                          .validateContent (aCoordinate.getAsSingleID (), sFileExt, aIS, aErrorList);
+                          .validateContent (aCoordinate.getAsSingleID (), sFileExt, aIS, null, aErrorList);
       }
 
       CliHelper.logErrors (aLog, aErrorList);
@@ -201,6 +233,12 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
         aLog.error ("The file '" + m_aFile.getPath () + "' is not valid - nothing was uploaded");
         return Integer.valueOf (ScubaCli.EXIT_FAILURE);
       }
+
+      // Checks that need the repository, e.g. the history of an existing status
+      final PhiveUploader aPhiveUploader = new PhiveUploader (aUploader);
+      final EPhiveUploadResult eCheckResult = checkUpload (aPhiveUploader, aObj);
+      if (eCheckResult != null)
+        return _onFailure (aLog, aCoordinate, eCheckResult);
 
       if (m_bDryRun)
       {
@@ -218,10 +256,11 @@ abstract class AbstractVesUploadCommand <JAXBTYPE> implements Callable <Integer>
 
       // The PhiveUploader serialises the read object again, so the stored bytes may differ from the
       // file (e.g. in the line endings)
-      if (upload (new PhiveUploader (aUploader), aObj).isUnchanged ())
+      final EPhiveUploadResult eResult = upload (aPhiveUploader, aObj);
+      if (eResult.isFailure ())
       {
-        aLog.error ("The " + getArtefactName () + " '" + aCoordinate.getAsSingleID () + "' could not be uploaded");
-        return Integer.valueOf (ScubaCli.EXIT_FAILURE);
+        // E.g. created concurrently after the check above
+        return _onFailure (aLog, aCoordinate, eResult);
       }
       aLog.info ("Uploaded '" +
                  m_aFile.getPath () +

@@ -19,7 +19,8 @@ package com.helger.scuba.cli;
 import org.jspecify.annotations.NonNull;
 
 import com.helger.io.zip.ZipWalkerSettings;
-import com.helger.scuba.upload.ScubaUploaderSettings;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.validator.ZipContentValidator;
 
 import picocli.CommandLine.Model.CommandSpec;
 import picocli.CommandLine.Option;
@@ -44,7 +45,7 @@ final class CliCheckOptions
   @Option (names = "--zip-max-size",
            paramLabel = "BYTES",
            description = "The maximum total uncompressed size of a ZIP archive in bytes, including nested archives. Default: " +
-                         ZipWalkerSettings.DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES)
+                         ZipContentValidator.DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES)
   Long m_aZipMaxSize;
 
   /** The maximum nesting depth of ZIP archives. */
@@ -58,6 +59,13 @@ final class CliCheckOptions
   @Option (names = "--compile-xsd",
            description = "Also compile XSD files. Includes and imports are only resolved against the other files of the same ZIP archive; any other reference is an error.")
   boolean m_bCompileXsd;
+
+  /** The maximum size of a single checked file or ZIP entry in bytes. */
+  @Option (names = "--max-content-size",
+           paramLabel = "BYTES",
+           description = "The maximum size in bytes of a single file or ZIP archive entry that is checked (e.g. an XSD). ZIP archives as a whole are limited by --zip-max-size. Default: " +
+                         ScubaUploaderSettings.DEFAULT_MAX_CONTENT_BYTES)
+  Long m_aMaxContentSize;
 
   /** Constructor. Called by picocli. */
   CliCheckOptions ()
@@ -79,7 +87,8 @@ final class CliCheckOptions
   {
     if (m_aZipMaxEntries != null || m_aZipMaxSize != null || m_aZipMaxDepth != null)
     {
-      final ZipWalkerSettings aZWS = new ZipWalkerSettings ();
+      // Start from the defaults of ph-scuba, which differ from the defaults of ZipWalkerSettings
+      final ZipWalkerSettings aZWS = ZipContentValidator.getSettings ();
       if (m_aZipMaxEntries != null)
       {
         if (m_aZipMaxEntries.intValue () <= 0)
@@ -99,6 +108,12 @@ final class CliCheckOptions
         aZWS.setMaxNestingDepth (m_aZipMaxDepth.intValue ());
       }
       aSettings.setZipWalkerSettings (aZWS);
+    }
+    if (m_aMaxContentSize != null)
+    {
+      if (m_aMaxContentSize.longValue () <= 0)
+        throw new ParameterException (aSpec.commandLine (), "The value of --max-content-size must be greater than 0");
+      aSettings.setMaxContentBytes (m_aMaxContentSize.longValue ());
     }
     return aSettings.setCompileXsd (m_bCompileXsd);
   }

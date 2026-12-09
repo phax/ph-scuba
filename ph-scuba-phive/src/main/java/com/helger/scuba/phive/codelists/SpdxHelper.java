@@ -43,7 +43,7 @@ import com.helger.xml.microdom.serialize.MicroReader;
  * @author Philip Helger
  */
 @Immutable
-public final class SPDXHelper
+public final class SpdxHelper
 {
   private static final ICommonsMap <String, String> ID_TO_NAME = new CommonsHashMap <> ();
   private static final ICommonsMap <String, ICommonsSet <String>> NAME_TO_IDS = new CommonsHashMap <> ();
@@ -59,7 +59,7 @@ public final class SPDXHelper
   static
   {
     final IMicroDocument aDoc = MicroReader.readMicroXML (new ClassPathResource ("external/codelists/spdx.xml",
-                                                                                 SPDXHelper.class.getClassLoader ()));
+                                                                                 SpdxHelper.class.getClassLoader ()));
     if (aDoc == null || aDoc.getDocumentElement () == null)
       throw new InitializationException ("Failed to read contained SPDX list");
 
@@ -83,7 +83,7 @@ public final class SPDXHelper
     ALL_ENTRIES.sort ((a, b) -> a.getID ().compareToIgnoreCase (b.getID ()));
   }
 
-  private SPDXHelper ()
+  private SpdxHelper ()
   {}
 
   /**

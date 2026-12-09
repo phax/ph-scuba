@@ -37,8 +37,10 @@ import com.helger.diver.repo.ERepoDeletable;
 import com.helger.diver.repo.ERepoWritable;
 import com.helger.diver.repo.impl.RepoStorageInMemory;
 import com.helger.io.zip.ZipWalkerSettings;
+import com.helger.scuba.api.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.IUploadContainerContext;
 import com.helger.scuba.api.spi.IUploadContentValidatorRegistry;
-import com.helger.scuba.upload.ScubaUploaderSettings;
+import com.helger.scuba.api.spi.UploadContentValidatorInitContext;
 
 /**
  * Test class for {@link ZipContentValidator}.
@@ -61,7 +63,7 @@ public final class ZipContentValidatorTest
     }
 
     final ErrorList aErrors = new ErrorList ();
-    assertTrue (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
+    assertTrue (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), null, aErrors));
     assertTrue (aErrors.isEmpty ());
   }
 
@@ -75,7 +77,7 @@ public final class ZipContentValidatorTest
     }
 
     final ErrorList aErrors = new ErrorList ();
-    assertTrue (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
+    assertTrue (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), null, aErrors));
     assertTrue (aErrors.isEmpty ());
   }
 
@@ -85,7 +87,7 @@ public final class ZipContentValidatorTest
     final ErrorList aErrors = new ErrorList ();
     // ZipInputStream silently returns 0 entries for non-ZIP data - the header must be checked
     final boolean bResult = VALIDATOR.isValidContent (".zip",
-                                                      new NonBlockingByteArrayInputStream ("not a zip".getBytes (StandardCharsets.UTF_8)),
+                                                      new NonBlockingByteArrayInputStream ("not a zip".getBytes (StandardCharsets.UTF_8)), null,
                                                       aErrors);
     assertFalse (bResult);
     assertEquals (1, aErrors.size ());
@@ -93,7 +95,7 @@ public final class ZipContentValidatorTest
 
     // Empty content
     aErrors.clear ();
-    assertFalse (VALIDATOR.isValidContent (".zip", new NonBlockingByteArrayInputStream (new byte [0]), aErrors));
+    assertFalse (VALIDATOR.isValidContent (".zip", new NonBlockingByteArrayInputStream (new byte [0]), null, aErrors));
     assertEquals (1, aErrors.size ());
   }
 
@@ -117,16 +119,21 @@ public final class ZipContentValidatorTest
       public boolean validateContent (final String sContextPath,
                                       final String sFileExt,
                                       final InputStream aIS,
+                                      final IUploadContainerContext aContainer,
                                       final ErrorList aErrorList) throws IOException
       {
         if (".zip".equals (sFileExt))
-          return aZipValidator.isValidContent (sFileExt, aIS, aErrorList);
+          return aZipValidator.isValidContent (sFileExt, aIS, aContainer, aErrorList);
         if (".xsd".equals (sFileExt))
-          return aXsdValidator.isValidContent (sFileExt, aIS, aErrorList);
+          return aXsdValidator.isValidContent (sFileExt, aIS, aContainer, aErrorList);
         return true;
       }
     };
-    aZipValidator.initContentValidatorRegistry (aRegistry);
+    aZipValidator.init (new UploadContentValidatorInitContext (RepoStorageInMemory.createDefault ("test",
+                                                                                                ERepoWritable.WITH_WRITE,
+                                                                                                ERepoDeletable.WITH_DELETE),
+                                                               aRegistry,
+                                                               new ScubaUploaderSettings ()));
     return aZipValidator;
   }
 
@@ -161,7 +168,7 @@ public final class ZipContentValidatorTest
 
     final ErrorList aErrors = new ErrorList ();
     final ZipContentValidator aValidator = _createValidatorWithRegistry ();
-    assertFalse (aValidator.isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
+    assertFalse (aValidator.isValidContent (".zip", aBAOS.getAsInputStream (), null, aErrors));
     assertFalse (aErrors.isEmpty ());
     assertEquals (3, aErrors.size ());
     assertTrue (aErrors.get (0).getAsStringLocaleIndepdent (),
@@ -184,7 +191,7 @@ public final class ZipContentValidatorTest
     }
 
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (_createValidatorWithRegistry ().isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
+    assertFalse (_createValidatorWithRegistry ().isValidContent (".zip", aBAOS.getAsInputStream (), null, aErrors));
     assertEquals (1, aErrors.size ());
     assertTrue (aErrors.get (0).getAsStringLocaleIndepdent (),
                 aErrors.get (0)
@@ -203,14 +210,14 @@ public final class ZipContentValidatorTest
     ErrorList aErrors = new ErrorList ();
     assertTrue (aErrors.toString (),
                 _createValidatorWithRegistry ().isValidContent (".zip",
-                                                                new NonBlockingByteArrayInputStream (aZip),
+                                                                new NonBlockingByteArrayInputStream (aZip), null,
                                                                 aErrors));
 
     // One more level is too deep
     aZip = _createInnerZip ("toodeep.zip", aZip);
     aErrors = new ErrorList ();
     assertFalse (_createValidatorWithRegistry ().isValidContent (".zip",
-                                                                 new NonBlockingByteArrayInputStream (aZip),
+                                                                 new NonBlockingByteArrayInputStream (aZip), null,
                                                                  aErrors));
     assertEquals (1, aErrors.size ());
     assertTrue (aErrors.get (0).getAsStringLocaleIndepdent (),
@@ -225,7 +232,7 @@ public final class ZipContentValidatorTest
 
     final ErrorList aErrors = new ErrorList ();
     assertFalse (_createValidatorWithRegistry ().isValidContent (".zip",
-                                                                 new NonBlockingByteArrayInputStream (aZip),
+                                                                 new NonBlockingByteArrayInputStream (aZip), null,
                                                                  aErrors));
     assertFalse (aErrors.isEmpty ());
   }
@@ -251,7 +258,7 @@ public final class ZipContentValidatorTest
 
     final ErrorList aErrors = new ErrorList ();
     final ZipContentValidator aValidator = _createValidatorWithRegistry ();
-    assertTrue (aValidator.isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
+    assertTrue (aValidator.isValidContent (".zip", aBAOS.getAsInputStream (), null, aErrors));
     assertTrue (aErrors.isEmpty ());
   }
 
@@ -274,7 +281,7 @@ public final class ZipContentValidatorTest
     {
       ZipContentValidator.setSettings (new ZipWalkerSettings ().setMaxEntryCount (1));
       final ErrorList aErrors = new ErrorList ();
-      assertFalse (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), aErrors));
+      assertFalse (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), null, aErrors));
       assertEquals (1, aErrors.size ());
       assertTrue (aErrors.get (0).getAsStringLocaleIndepdent (),
                   aErrors.get (0)
@@ -287,7 +294,7 @@ public final class ZipContentValidatorTest
     }
 
     // Default again
-    assertTrue (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), new ErrorList ()));
+    assertTrue (VALIDATOR.isValidContent (".zip", aBAOS.getAsInputStream (), null, new ErrorList ()));
   }
 
   private static final String XSD_MAIN = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -329,7 +336,7 @@ public final class ZipContentValidatorTest
                                                                                                              ERepoWritable.WITHOUT_WRITE,
                                                                                                              ERepoDeletable.WITHOUT_DELETE),
                                                                           aSettings);
-    return aValidator.validateContent ("", ".zip", new NonBlockingByteArrayInputStream (aZip), aErrors);
+    return aValidator.validateContent ("", ".zip", new NonBlockingByteArrayInputStream (aZip), null, aErrors);
   }
 
   @Test
@@ -436,15 +443,15 @@ public final class ZipContentValidatorTest
 
     final ZipContentValidator aValidator = new ZipContentValidator ();
     assertNull (aValidator.getZipWalkerSettings ());
-    assertTrue (aValidator.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), new ErrorList ()));
+    assertTrue (aValidator.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), null, new ErrorList ()));
 
     aValidator.setZipWalkerSettings (new ZipWalkerSettings ().setMaxEntryCount (1));
     final ErrorList aErrors = new ErrorList ();
-    assertFalse (aValidator.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), aErrors));
+    assertFalse (aValidator.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), null, aErrors));
     assertTrue (aErrors.toString (), aErrors.toString ().contains ("more than 1 entries"));
 
     // Other instances and the global settings are not affected
-    assertTrue (VALIDATOR.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), new ErrorList ()));
+    assertTrue (VALIDATOR.isValidContent (".zip", new NonBlockingByteArrayInputStream (aZip), null, new ErrorList ()));
     assertEquals (ZipWalkerSettings.DEFAULT_MAX_ENTRY_COUNT, ZipContentValidator.getSettings ().getMaxEntryCount ());
 
     // Via the settings of the uploader
@@ -452,5 +459,116 @@ public final class ZipContentValidatorTest
                            aZip,
                            new ErrorList ()));
     assertTrue (_isValid (new ScubaUploaderSettings (), aZip, new ErrorList ()));
+  }
+
+  @Test
+  public void testDefaultMaxTotalUncompressedBytes ()
+  {
+    assertEquals (ZipContentValidator.DEFAULT_MAX_TOTAL_UNCOMPRESSED_BYTES,
+                  ZipContentValidator.getSettings ().getMaxTotalUncompressedBytes ());
+  }
+
+  @Test
+  public void testEntryExceedsMaxContentBytes () throws Exception
+  {
+    final byte [] aZip = _createZip ("main.xsd", XSD_TYPES);
+    ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (new ScubaUploaderSettings (), aZip, aErrors));
+
+    // The entry is larger than the limit - the ZIP archive itself is not limited by it
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings ().setMaxContentBytes (10), aZip, aErrors));
+    assertTrue (aErrors.toString (),
+                aErrors.getFirstOrNull ()
+                       .getAsStringLocaleIndepdent ()
+                       .contains ("zip:main.xsd: The content exceeds the maximum size of 10 bytes"));
+  }
+
+  @NonNull
+  private static String _asString (final byte @NonNull [] aBytes)
+  {
+    return new String (aBytes, StandardCharsets.ISO_8859_1);
+  }
+
+  @Test
+  public void testDuplicateEntryName () throws Exception
+  {
+    // ZipOutputStream refuses duplicate names, so the second name is replaced in the bytes. Both
+    // names have the same length, so the archive stays valid.
+    final byte [] aZip = _createZip ("dup_A.xsd", XSD_TYPES, "dup_B.xsd", XSD_TYPES);
+    final byte [] aDuplicate = _asString (aZip).replace ("dup_B.xsd", "dup_A.xsd").getBytes (StandardCharsets.ISO_8859_1);
+
+    ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (new ScubaUploaderSettings (), aZip, aErrors));
+
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings (), aDuplicate, aErrors));
+    assertEquals (aErrors.toString (), 1, aErrors.size ());
+    assertTrue (aErrors.toString (),
+                aErrors.getFirstOrNull ().getAsStringLocaleIndepdent ().contains ("zip:dup_A.xsd: The path of the ZIP entry is not unique"));
+  }
+
+  @Test
+  public void testEntryCollidesWithNestedArchive () throws Exception
+  {
+    final String sInner = _asString (_createZip ("a.xsd", XSD_TYPES));
+
+    // The entry comes after the nested archive
+    ErrorList aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings (), _createZip ("inner.zip", sInner, "inner.zip/a.xsd", XSD_TYPES), aErrors));
+    assertTrue (aErrors.toString (),
+                aErrors.getFirstOrNull ().getAsStringLocaleIndepdent ().contains ("zip:inner.zip/a.xsd: The path of the ZIP entry is not unique"));
+
+    // The entry comes before the nested archive
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings (), _createZip ("inner.zip/a.xsd", XSD_TYPES, "inner.zip", sInner), aErrors));
+    assertTrue (aErrors.toString (),
+                aErrors.getFirstOrNull ().getAsStringLocaleIndepdent ().contains ("zip:inner.zip/a.xsd: The path of the ZIP entry is not unique"));
+
+    // A different name in the folder is fine
+    aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (),
+                _isValid (new ScubaUploaderSettings (), _createZip ("inner.zip", sInner, "other/a.xsd", XSD_TYPES), aErrors));
+  }
+
+  @Test
+  public void testSiblingNestedArchives () throws Exception
+  {
+    // Each nested archive resolves its includes against its own entries only
+    final String sComplete = _asString (_createZip ("main.xsd",
+                                                    XSD_MAIN,
+                                                    "common/common.xsd",
+                                                    XSD_COMMON,
+                                                    "types.xsd",
+                                                    XSD_TYPES));
+    final String sMissingTypes = _asString (_createZip ("main.xsd", XSD_MAIN, "common/common.xsd", XSD_COMMON));
+
+    ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (),
+                _isValid (new ScubaUploaderSettings ().setCompileXsd (true),
+                          _createZip ("a.zip", sComplete, "b.zip", sComplete, "c.xsd", XSD_TYPES),
+                          aErrors));
+
+    // The types of a.zip are not visible to b.zip
+    aErrors = new ErrorList ();
+    assertFalse (_isValid (new ScubaUploaderSettings ().setCompileXsd (true),
+                           _createZip ("a.zip", sComplete, "b.zip", sMissingTypes),
+                           aErrors));
+    assertTrue (aErrors.toString (), aErrors.containsAtLeastOneError ());
+  }
+
+  @Test
+  public void testManyNestedArchives () throws Exception
+  {
+    // Many empty nested archives - the effort per entry must not depend on the number of archives
+    final String sEmpty = _asString (_createZip ());
+    final String [] aNamesAndContents = new String [2 * 20_000];
+    for (int i = 0; i < 20_000; ++i)
+    {
+      aNamesAndContents[2 * i] = "folder/n" + i + ".zip";
+      aNamesAndContents[2 * i + 1] = sEmpty;
+    }
+    final ErrorList aErrors = new ErrorList ();
+    assertTrue (aErrors.toString (), _isValid (new ScubaUploaderSettings (), _createZip (aNamesAndContents), aErrors));
   }
 }

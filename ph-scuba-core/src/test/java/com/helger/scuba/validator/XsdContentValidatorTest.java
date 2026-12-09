@@ -21,6 +21,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 
 import org.jspecify.annotations.NonNull;
@@ -39,14 +40,14 @@ public final class XsdContentValidatorTest
   private static final XsdContentValidator VALIDATOR = new XsdContentValidator ();
 
   @Test
-  public void testSupportedExtensions ()
+  public void testSupportedExtensions () throws Exception
   {
     assertNotNull (VALIDATOR.getSupportedFileExtensions ());
     assertTrue (VALIDATOR.getSupportedFileExtensions ().contains (".xsd"));
   }
 
   @Test
-  public void testValidXsd ()
+  public void testValidXsd () throws Exception
   {
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
@@ -54,52 +55,52 @@ public final class XsdContentValidatorTest
                         "</xs:schema>";
     final ErrorList aErrors = new ErrorList ();
     assertTrue (VALIDATOR.isValidContent (".xsd",
-                                          new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)),
+                                          new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)), null,
                                           aErrors));
     assertTrue (aErrors.isEmpty ());
   }
 
   @Test
-  public void testInvalidXml ()
+  public void testInvalidXml () throws Exception
   {
     final ErrorList aErrors = new ErrorList ();
     assertFalse (VALIDATOR.isValidContent (".xsd",
-                                           new NonBlockingByteArrayInputStream ("not xml".getBytes (StandardCharsets.UTF_8)),
+                                           new NonBlockingByteArrayInputStream ("not xml".getBytes (StandardCharsets.UTF_8)), null,
                                            aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 
   @Test
-  public void testWrongRootElement ()
+  public void testWrongRootElement () throws Exception
   {
     final String sXml = "<?xml version='1.0' encoding='UTF-8'?>\n" + "<root xmlns='http://www.w3.org/2001/XMLSchema'/>";
     final ErrorList aErrors = new ErrorList ();
     assertFalse (VALIDATOR.isValidContent (".xsd",
-                                           new NonBlockingByteArrayInputStream (sXml.getBytes (StandardCharsets.UTF_8)),
+                                           new NonBlockingByteArrayInputStream (sXml.getBytes (StandardCharsets.UTF_8)), null,
                                            aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 
   @Test
-  public void testWrongNamespace ()
+  public void testWrongNamespace () throws Exception
   {
     final String sXml = "<?xml version='1.0' encoding='UTF-8'?>\n" + "<schema xmlns='urn:wrong'/>";
     final ErrorList aErrors = new ErrorList ();
     assertFalse (VALIDATOR.isValidContent (".xsd",
-                                           new NonBlockingByteArrayInputStream (sXml.getBytes (StandardCharsets.UTF_8)),
+                                           new NonBlockingByteArrayInputStream (sXml.getBytes (StandardCharsets.UTF_8)), null,
                                            aErrors));
     assertFalse (aErrors.isEmpty ());
   }
 
-  private static boolean _isValid (@NonNull final String sXsd, @NonNull final ErrorList aErrors)
+  private static boolean _isValid (@NonNull final String sXsd, @NonNull final ErrorList aErrors) throws IOException
   {
     return VALIDATOR.isValidContent (".xsd",
-                                     new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)),
+                                     new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)), null,
                                      aErrors);
   }
 
   @Test
-  public void testInternalDoctype ()
+  public void testInternalDoctype () throws Exception
   {
     // Like UBL-xmldsig-core-schema-2.1.xsd of UBL 2.1
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -119,7 +120,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testExternalDtdNotLoaded ()
+  public void testExternalDtdNotLoaded () throws Exception
   {
     // The file does not exist - loading it would fail
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -130,7 +131,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testExternalParameterEntityNotLoaded ()
+  public void testExternalParameterEntityNotLoaded () throws Exception
   {
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<!DOCTYPE schema [\n" +
@@ -143,7 +144,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testExternalGeneralEntityNotLoaded ()
+  public void testExternalGeneralEntityNotLoaded () throws Exception
   {
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<!DOCTYPE schema [\n" +
@@ -155,7 +156,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testEntityExpansionLimit ()
+  public void testEntityExpansionLimit () throws Exception
   {
     // "Billion laughs" - 10^10 expansions
     final StringBuilder aSB = new StringBuilder ("<?xml version='1.0' encoding='UTF-8'?>\n<!DOCTYPE schema [\n");
@@ -173,19 +174,19 @@ public final class XsdContentValidatorTest
     assertFalse (aErrors.isEmpty ());
   }
 
-  private static boolean _isValidCompiled (@NonNull final String sXsd, @NonNull final ErrorList aErrors)
+  private static boolean _isValidCompiled (@NonNull final String sXsd, @NonNull final ErrorList aErrors) throws IOException
   {
     final XsdContentValidator aValidator = new XsdContentValidator ();
-    aValidator.setCompileSchema (true);
+    aValidator.setCompileXsd (true);
     return aValidator.isValidContent (".xsd",
-                                      new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)),
+                                      new NonBlockingByteArrayInputStream (sXsd.getBytes (StandardCharsets.UTF_8)), null,
                                       aErrors);
   }
 
   @Test
-  public void testCompileDefault ()
+  public void testCompileDefault () throws Exception
   {
-    assertFalse (new XsdContentValidator ().isCompileSchema ());
+    assertFalse (new XsdContentValidator ().isCompileXsd ());
 
     // An unresolvable type is only detected when compiling
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -200,7 +201,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testCompileValid ()
+  public void testCompileValid () throws Exception
   {
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<xs:schema xmlns:xs='http://www.w3.org/2001/XMLSchema'>\n" +
@@ -212,7 +213,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testCompileInternalDoctype ()
+  public void testCompileInternalDoctype () throws Exception
   {
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
                         "<!DOCTYPE schema\n" +
@@ -228,7 +229,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testCompileIncludeNotResolvable ()
+  public void testCompileIncludeNotResolvable () throws Exception
   {
     // A single XSD has no other files to resolve against
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +
@@ -249,7 +250,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testCompileExternalReferencesNotLoaded ()
+  public void testCompileExternalReferencesNotLoaded () throws Exception
   {
     for (final String sLocation : new String [] { "http://www.w3.org/2001/xml.xsd",
                                                   "file:///does/not/exist/common.xsd",
@@ -273,7 +274,7 @@ public final class XsdContentValidatorTest
   }
 
   @Test
-  public void testCompileImportWithoutLocation ()
+  public void testCompileImportWithoutLocation () throws Exception
   {
     // Nothing to load, and nothing of the namespace is used
     final String sXsd = "<?xml version='1.0' encoding='UTF-8'?>\n" +

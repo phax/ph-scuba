@@ -31,7 +31,8 @@ import com.helger.diagnostics.error.list.ErrorList;
  * <p>
  * The context path is prepended to error messages so that nested validation errors carry the full
  * path context. For example, validating a file inside a ZIP produces errors like:
- * {@code "archive.zip/inner-dir/schema.xsd: The root element ..."}
+ * {@code "zip:inner-dir/schema.xsd: The root element ..."}, and for a file inside a nested ZIP
+ * {@code "zip:inner.zip/schema.xsd: The root element ..."}
  *
  * @author Philip Helger
  */
@@ -47,37 +48,15 @@ public interface IUploadContentValidatorRegistry
   boolean hasValidatorForExtension (@NonNull String sFileExt);
 
   /**
-   * Validate the content of a file with the given extension, using the provided context path for
-   * error message prefixing.
+   * Validate the content of a file with the given extension that may be located in a container
+   * (e.g. a ZIP archive), using the provided context path for error message prefixing. The
+   * container is passed to the validator, so that it can access the other entries of the
+   * container.
    *
    * @param sContextPath
    *        The context path for error messages. May be empty for top-level validation. For nested
-   *        validation (e.g., inside a ZIP), this contains the path to the container (e.g.,
-   *        "archive.zip/subdir/"). Never <code>null</code>.
-   * @param sFileExt
-   *        The file extension including the leading dot (e.g., ".xsd"). Never <code>null</code>.
-   * @param aIS
-   *        The input stream to read the content from. Never <code>null</code>.
-   * @param aErrorList
-   *        The error list to collect all validation errors into. Never <code>null</code>.
-   * @return {@code true} if the content is valid, {@code false} otherwise.
-   * @throws IOException
-   *         On IO error
-   */
-  boolean validateContent (@NonNull String sContextPath,
-                           @NonNull String sFileExt,
-                           @NonNull InputStream aIS,
-                           @NonNull ErrorList aErrorList) throws IOException;
-
-  /**
-   * Validate the content of a file with the given extension that is located in a container (e.g. a
-   * ZIP archive), using the provided context path for error message prefixing. The container is
-   * passed to the validator, so that it can access the other entries of the container. The default
-   * implementation ignores the container and calls
-   * {@link #validateContent(String, String, InputStream, ErrorList)}.
-   *
-   * @param sContextPath
-   *        The context path for error messages. Never <code>null</code>.
+   *        validation (e.g., inside a ZIP), this contains the prefix "zip:" and the full path of
+   *        the entry in the archive (e.g., "zip:subdir/schema.xsd"). Never <code>null</code>.
    * @param sFileExt
    *        The file extension including the leading dot (e.g., ".xsd"). Never <code>null</code>.
    * @param aIS
@@ -90,14 +69,11 @@ public interface IUploadContentValidatorRegistry
    * @return {@code true} if the content is valid, {@code false} otherwise.
    * @throws IOException
    *         On IO error
-   * @since 2.0.0
+   * @since 2.0.0 with the container parameter
    */
-  default boolean validateContent (@NonNull final String sContextPath,
-                                   @NonNull final String sFileExt,
-                                   @NonNull final InputStream aIS,
-                                   @Nullable final IUploadContainerContext aContainer,
-                                   @NonNull final ErrorList aErrorList) throws IOException
-  {
-    return validateContent (sContextPath, sFileExt, aIS, aErrorList);
-  }
+  boolean validateContent (@NonNull String sContextPath,
+                           @NonNull String sFileExt,
+                           @NonNull InputStream aIS,
+                           @Nullable IUploadContainerContext aContainer,
+                           @NonNull ErrorList aErrorList) throws IOException;
 }
