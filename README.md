@@ -146,6 +146,10 @@ mvn clean install
 
 ## News and Noteworthy
 
+v2.0.1 - work in progress
+* Requires at least ph-commons 12.9.2
+* `CScubaVersion` now reads the version via `BuildVersionInfo` from ph-commons
+
 v2.0.0 - 2026-12-09
 * **Requires Java 21 or later** (was Java 17)
 * Updated to phive 13.0.2 (major release) and ph-schematron 11.2.0 (major release)
