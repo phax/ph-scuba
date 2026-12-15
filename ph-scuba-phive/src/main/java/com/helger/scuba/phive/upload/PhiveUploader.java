@@ -262,9 +262,7 @@ public class PhiveUploader
     // Take VESID from the inside
     return _upload (new DVRCoordinate (aVes.getGroupId (),
                                        aVes.getArtifactId (),
-                                       DVRVersion.parseOrNull (aVes.getVersion ())),
-                    aVesBytes,
-                    VESLoader.FILE_EXT_VES);
+                                       DVRVersion.parseOrNull (aVes.getVersion ())), aVesBytes, VESLoader.FILE_EXT_VES);
   }
 
   /**
@@ -462,8 +460,8 @@ public class PhiveUploader
 
     // The history may only grow
     final List <VesStatusHistoryItemType> aOldItems = aExisting.getHistory () == null ? List.of ()
-                                                                                       : aExisting.getHistory ()
-                                                                                                  .getHistoryItem ();
+                                                                                      : aExisting.getHistory ()
+                                                                                                 .getHistoryItem ();
     final List <VesStatusHistoryItemType> aNewItems = aVESStatus.getHistory () == null ? List.of ()
                                                                                        : aVESStatus.getHistory ()
                                                                                                    .getHistoryItem ();
@@ -729,6 +727,7 @@ public class PhiveUploader
     final EPhiveUploadResult eReadError = _readExistingStatus (aStatusKey, aStatusHolder);
     if (eReadError != null)
       return eReadError;
+
     VesStatusType aStatus = aStatusHolder.get ();
     if (aStatus != null)
     {
